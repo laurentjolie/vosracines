@@ -34,7 +34,7 @@ function planches(n) { const out = [[null, 1]]; for (let p = 2; p <= n; p += 2) 
 const libPlanche = ([g, d]) => g && d ? `Pages ${g} et ${d}` : `Page ${g || d}`;
 
 // 28/11/2026 : « Modifier » un commentaire attend le déploiement des règles Firestore (auteur autorisé à retoucher « texte »)
-const MODIF_COMMENTAIRES = false;
+const MODIF_COMMENTAIRES = true;
 
 export function ouvrirRelecture(el, meta, S, U, opt = {}) {
   const N = (meta.livre || {}).pages || 0, PL = planches(N);

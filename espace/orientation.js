@@ -39,6 +39,14 @@ export async function ouvrirOrientation(el, meta, S, U, opt = {}) {
       <span class="or-vign vide">${d.length ? esc(d[d.length - 1].nom) : 'Votre photo'}</span><span class="or-nom"><b>Votre photo</b><small><button type="button" class="btn-lien" data-deposer="${groupe}">${d.length ? 'Choisir une autre photo' : 'Choisir une photo'}</button></small></span></label>`;
   };
 
+  // 28/11/2026 (Laurent : « pouvoir choisir le document authentique en question ») : quand la couverture ou la quatrième est
+  // « Un document authentique », on choisit lequel parmi les actes reproduits dans le livre.
+  const docPicker = (groupe, idDoc) => {
+    const docs = P.documents || [], champ = groupe + '_doc';
+    if (!docs.length || choix[groupe] !== idDoc) return '';
+    const sel = choix[champ] && docs.some(d => d.id === choix[champ]) ? choix[champ] : docs[0].id;
+    return `<div class="or-docs"><p class="aide"><b>Quel document ?</b> Les actes reproduits dans le livre.</p><div class="or-grille">${docs.map(d => `<label class="or-carte ${d.id === sel ? 'choisie' : ''}"><input type="radio" name="${champ}" value="${esc(d.id)}" ${d.id === sel ? 'checked' : ''}><span class="or-vign" data-img="${esc(d.img)}"></span><span class="or-nom"><b>${esc(d.titre)}</b></span></label>`).join('')}</div></div>`;
+  };
   function rendre() {
     el.innerHTML = `<div class="orientation"><div class="or-int">
       <h1>Orienter votre livre</h1>
@@ -51,9 +59,9 @@ export async function ouvrirOrientation(el, meta, S, U, opt = {}) {
       <li><h2>Le style du livre</h2><p class="aide">${['', 'Un habillage', 'Deux habillages', 'Trois habillages', 'Quatre habillages', 'Cinq habillages'][P.themes.length] || P.themes.length + ' habillages'}, le même texte.</p>
         <div class="or-grille">${P.themes.map(t => carteChoix('theme', t, choix.theme === t.id)).join('') || '<p class="petit">Les styles arrivent bientôt.</p>'}</div></li>
       <li><h2>La couverture</h2><p class="aide">Un type de couverture ; « Autre chose » si vous avez votre idée ou votre document.</p>
-        <div class="or-grille">${P.couvertures.map(t => carteChoix('couverture', t, choix.couverture === t.id)).join('')}</div></li>
+        <div class="or-grille">${P.couvertures.map(t => carteChoix('couverture', t, choix.couverture === t.id)).join('')}</div>${docPicker('couverture', 'document')}</li>
       <li><h2>La quatrième de couverture</h2><p class="aide">L’image du dos du livre.</p>
-        <div class="or-grille">${P.quatriemes.map(t => carteChoix('quatrieme', t, choix.quatrieme === t.id)).join('')}</div></li>
+        <div class="or-grille">${P.quatriemes.map(t => carteChoix('quatrieme', t, choix.quatrieme === t.id)).join('')}</div>${docPicker('quatrieme', 'q-document')}</li>
       <li><h2>Vos documents de famille</h2><p class="aide">Photos, livret de famille, lettres, faire-part, papiers militaires : tout ce qui peut nourrir le livre. Pour qu’un document puisse être reproduit dans le livre, envoyez-en un scan de bonne qualité (300 dpi ou plus), pas une photo prise au téléphone.</p>
         <div class="or-depot"><button type="button" class="btn btn-1" data-deposer="document">Ajouter des documents</button><span class="note-ok" id="or-etat" role="status"></span></div>
         <ul class="or-depots">${depots.map(d => `<li><span>${esc(d.nom)}</span><small>${esc({couverture: 'pour la couverture', quatrieme: 'pour la quatrième', document: 'document', photo: 'photo'}[d.usage] || '')}${d.complet ? '' : ' · envoi incomplet'}</small><button type="button" class="btn-lien" data-suppr="${esc(d.id)}">Retirer</button></li>`).join('')}</ul></li>
@@ -82,6 +90,7 @@ export async function ouvrirOrientation(el, meta, S, U, opt = {}) {
   function brancher() {
     el.querySelectorAll('input[type=radio]').forEach(r => r.onchange = () => {
       choix[r.name] = r.name === 'titre' && r.value === 'libre' ? 'libre:' + el.querySelector('#or-titre-libre').value.trim() : r.value;
+      if ((r.name === 'couverture' && (r.value === 'document' || el.querySelector('.or-docs input[name=couverture_doc]'))) || (r.name === 'quatrieme' && (r.value === 'q-document' || el.querySelector('.or-docs input[name=quatrieme_doc]')))) { sauver(true); return; }   // 28/11 : montrer ou cacher le choix du document
       el.querySelectorAll(`input[name=${r.name}]`).forEach(x => x.closest('.or-carte, .or-titre').classList.toggle('choisie', x.checked)); sauver(); });
     const tl = el.querySelector('#or-titre-libre');
     tl.oninput = () => { const r = el.querySelector('input[name=titre][value=libre]'); r.checked = true; choix.titre = 'libre:' + tl.value.trim(); el.querySelectorAll('input[name=titre]').forEach(x => x.closest('.or-titre').classList.toggle('choisie', x.checked)); sauverPlusTard(); };
@@ -105,7 +114,7 @@ export async function ouvrirOrientation(el, meta, S, U, opt = {}) {
     clearTimeout(minuteur);
     const ok = el.querySelector('#or-ok');
     try {
-      await S.enregistrerChoix(meta.id, U.email, {couverture_note: (choix.couverture_note || '').slice(0, 1900), quatrieme_note: (choix.quatrieme_note || '').slice(0, 1900), titre: (choix.titre || '').slice(0, 200), theme: choix.theme || '', couverture: choix.couverture || '', quatrieme: choix.quatrieme || '', images: choix.images.slice(0, 59), ambiance: (choix.ambiance || '').slice(0, 7900), mot: (choix.mot || '').slice(0, 3900), creuser: (choix.creuser || '').slice(0, 7900), usage_prive: !!choix.usage_prive});
+      await S.enregistrerChoix(meta.id, U.email, {couverture_note: (choix.couverture_note || '').slice(0, 1900), quatrieme_note: (choix.quatrieme_note || '').slice(0, 1900), titre: (choix.titre || '').slice(0, 200), theme: choix.theme || '', couverture: choix.couverture || '', quatrieme: choix.quatrieme || '', images: choix.images.slice(0, 59), ambiance: (choix.ambiance || '').slice(0, 7900), mot: (choix.mot || '').slice(0, 3900), creuser: (choix.creuser || '').slice(0, 7900), usage_prive: !!choix.usage_prive, couverture_doc: (choix.couverture === 'document' ? choix.couverture_doc || (P.documents || [])[0]?.id || '' : '').slice(0, 200), quatrieme_doc: (choix.quatrieme === 'q-document' ? choix.quatrieme_doc || (P.documents || [])[0]?.id || '' : '').slice(0, 200)});
       if (ok) { ok.textContent = signaler ? 'Vos choix sont enregistrés. Merci !' : 'Enregistré'; setTimeout(() => { if (ok) ok.textContent = ''; }, 2500); }
     } catch (e) { console.error(e); if (ok) ok.textContent = 'L’enregistrement n’a pas marché. Réessayez dans un instant.'; }
     if (redessiner) rendre();
