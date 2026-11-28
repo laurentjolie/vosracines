@@ -33,6 +33,9 @@ export async function telechargerPdf(meta, S, b) {
 function planches(n) { const out = [[null, 1]]; for (let p = 2; p <= n; p += 2) out.push([p, p + 1 <= n ? p + 1 : null]); return out; }
 const libPlanche = ([g, d]) => g && d ? `Pages ${g} et ${d}` : `Page ${g || d}`;
 
+// 28/11/2026 : « Modifier » un commentaire attend le déploiement des règles Firestore (auteur autorisé à retoucher « texte »)
+const MODIF_COMMENTAIRES = false;
+
 export function ouvrirRelecture(el, meta, S, U, opt = {}) {
   const N = (meta.livre || {}).pages || 0, PL = planches(N);
   const admin = !!opt.admin;
@@ -170,7 +173,7 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
       <p class="petit">${admin ? esc(r.auteur) + ' · ' : ''}${esc(quand)}${r.statut === 'fait' ? ' · corrigé' : ''}</p>
       ${r.reponse ? `<p class="rl-com-rep"><b>Réponse de Vos Racines :</b> ${esc(r.reponse)}</p>` : ''}
       ${admin ? `<form class="rl-rep" data-rep="${esc(r.id)}"><label class="cache-visuel" for="rep-${esc(r.id)}">Réponse au client</label><input id="rep-${esc(r.id)}" type="text" maxlength="500" value="${esc(r.reponse || '')}" placeholder="Répondre au client (une ligne)"><button class="btn" type="submit">${r.reponse ? 'Modifier la réponse' : 'Répondre'}</button></form>` : ''}
-      <div class="rangee">${admin ? `<button class="btn" data-fait="${esc(r.id)}">${r.statut === 'fait' ? 'Rouvrir' : 'Marquer corrigé'}</button>` : ''}${admin || r.auteur === U.email ? `<button class="btn-lien" data-suppr="${esc(r.id)}">Supprimer</button>` : ''}</div></article>`;
+      <div class="rangee">${admin ? `<button class="btn" data-fait="${esc(r.id)}">${r.statut === 'fait' ? 'Rouvrir' : 'Marquer corrigé'}</button>` : ''}${MODIF_COMMENTAIRES && r.auteur === U.email && r.statut !== 'fait' && !verrou() && S.modifierRetour ? `<button class="btn-lien" data-modif="${esc(r.id)}">Modifier</button>` : ''}${admin || r.auteur === U.email ? `<button class="btn-lien" data-suppr="${esc(r.id)}">Supprimer</button>` : ''}</div></article>`;
   }
   function afficher() {
     const ps = pagesDe(courante);
@@ -182,6 +185,24 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
   }
   liste.addEventListener('click', async e => {
     const a = e.target.closest('[data-aller]'); if (a) { aller(+a.dataset.aller); return; }
+    // 28/11/2026 (Laurent : « pouvoir modifier un commentaire une fois qu'on l'a créé ») : édition en place, tant qu'il n'est pas traité
+    const md = e.target.closest('[data-modif]');
+    if (md) {
+      const r = retours.find(x => x.id === md.dataset.modif), art = md.closest('.rl-com'), p = art && art.querySelector('.rl-com-txt'); if (!r || !p) return;
+      p.outerHTML = `<form class="rl-modif"><label class="cache-visuel" for="m-${esc(r.id)}">Modifier le commentaire</label><textarea id="m-${esc(r.id)}" rows="4" maxlength="4900">${esc(r.texte)}</textarea>
+        <div class="rangee"><button class="btn btn-1" type="submit">Enregistrer</button><button class="btn" type="button" data-annul>Annuler</button></div><p class="msg-erreur" role="alert"></p></form>`;
+      md.hidden = true;
+      const f = art.querySelector('.rl-modif'), ta = f.querySelector('textarea'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+      f.querySelector('[data-annul]').onclick = () => afficher();
+      ta.addEventListener('keydown', ev => { if (ev.key === 'Escape') afficher(); });
+      f.onsubmit = async ev => {
+        ev.preventDefault(); const t = ta.value.trim(); if (!t) { ta.focus(); return; }
+        const b = f.querySelector('[type=submit]'); b.disabled = true;
+        try { await S.modifierRetour(meta.id, r.id, t); r.texte = t; afficher(); }
+        catch (err) { console.error(err); b.disabled = false; f.querySelector('.msg-erreur').textContent = 'La modification n’a pas été enregistrée. Réessayez dans un instant.'; }
+      };
+      return;
+    }
     const f = e.target.closest('[data-fait]');
     if (f) { const r = retours.find(x => x.id === f.dataset.fait); r.statut = r.statut === 'fait' ? 'ouvert' : 'fait'; await S.majRetour(meta.id, r.id, {statut: r.statut}); afficher(); return; }
     const s = e.target.closest('[data-suppr]');
@@ -304,7 +325,10 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
       });
       return;
     }
-    if (admin) { zone.innerHTML = `<div class="rl-etape bat"><p><b>Bon à tirer ${esc(L.version || '')}</b> : en attente de la validation du client.</p></div>`; return; }
+    // 28/11/2026 (Laurent : « ce n'est pas clair pour moi comment le valider ») : l'administrateur qui est aussi lecteur du livre
+    // (il l'offre à sa famille) valide comme un client.
+    const lecteur = (meta.lecteurs || []).map(x => String(x).toLowerCase()).includes(String(U.email || '').toLowerCase());
+    if (admin && !lecteur) { zone.innerHTML = `<div class="rl-etape bat"><p><b>Bon à tirer ${esc(L.version || '')}</b> : en attente de la validation du client.</p></div>`; return; }
     zone.innerHTML = `<div class="rl-etape bat"><p><b>Bon à tirer.</b> C’est la dernière relecture : signalez dans les commentaires ce qu’il faut encore changer, nous le corrigeons. Prenez le temps de tout relire : validez seulement quand vous avez fini et que tout vous convient ; le PDF vous est alors remis.</p>
       <button class="btn btn-1" data-valider>Je valide pour l’impression</button>
       <div class="rl-confirmer" role="alertdialog" aria-labelledby="rl-conf-t" aria-describedby="rl-conf-d" hidden></div></div>`;

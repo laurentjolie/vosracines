@@ -67,6 +67,8 @@ async function sourceFirebase() {
       const qs = await fb.getDocs(email ? fb.query(c, fb.where('auteur', '==', email)) : c);
       return qs.docs.map(d => { const x = d.data(); return {...x, id: d.id, cree: x.cree && x.cree.toDate ? x.cree.toDate().toISOString() : x.cree}; });
     },
+    // 28/11/2026 (Laurent) : l'auteur modifie son commentaire tant qu'il n'est pas traité ; « modifie » date la retouche
+    modifierRetour: (id, rid, texte) => fb.updateDoc(fb.doc(db, 'arbres', id, 'retours', rid), {texte, modifie: fb.serverTimestamp()}),
     ajouterRetour: async (id, r) => (await fb.addDoc(fb.collection(db, 'arbres', id, 'retours'), {...r, auteur: U.email, cree: fb.serverTimestamp(), statut: 'ouvert'})).id,
     majRetour: (id, rid, x) => fb.updateDoc(fb.doc(db, 'arbres', id, 'retours', rid), x),
     supprimerRetour: (id, rid) => fb.deleteDoc(fb.doc(db, 'arbres', id, 'retours', rid)),
@@ -156,6 +158,7 @@ async function sourceDev() {   // données locales pour essayer l'interface sans
     sortir: async () => { ecrire('vr-dev-sortie', '1'); location.reload(); },
     page: async (id, n) => (await fetch(`dev/livre/${id}/${n}.json`)).json(),
     retours: async () => [...devRetours],
+    modifierRetour: async (id, rid, texte) => { const x = devRetours.find(y => y.id === rid); if (x) x.texte = texte; },
     ajouterRetour: async (id, r) => { const x = {...r, id: 'r' + Date.now(), auteur: user.email, cree: new Date().toISOString(), statut: 'ouvert'}; devRetours.push(x); return x.id; },
     majRetour: async () => {}, supprimerRetour: async (id, rid) => { devRetours = devRetours.filter(x => x.id !== rid); },
     ouvrirRelecture: async () => {},
