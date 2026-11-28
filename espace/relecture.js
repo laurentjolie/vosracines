@@ -42,9 +42,11 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
   const L = meta.livre || {}, etape = L.etape || '';
   let retours = [], courante = Math.min(Math.max(0, opt.planche | 0), PL.length - 1), ref = null;
   // 28/11/2026 (Laurent) : la double page, le zoom et le commentaire en cours survivent au rafraîchissement de la page.
-  const memo = () => { const st = history.state || {}; if (!el.isConnected || st.p !== 'relire' || st.id !== meta.id) return; try { history.replaceState({...(history.state || {}), pl: courante, z}, ''); } catch (e) {} };
+  let luT = 0, luN = -1; const noterVue = () => { if (!S.lu || admin || courante === luN) return; const t = Date.now(); if (t - luT < 4000) { clearTimeout(noterVue.k); noterVue.k = setTimeout(noterVue, 4000); return; } luT = t; luN = courante; S.lu(meta.id, 'relire', courante, PL.length); };
+  const memo = () => { noterVue(); const st = history.state || {}; if (!el.isConnected || st.p !== 'relire' || st.id !== meta.id) return; try { history.replaceState({...(history.state || {}), pl: courante, z}, ''); } catch (e) {} };
   const CLE_BROUILLON = 'vr-brouillon-' + meta.id;
   let validation = 'validation' in meta ? meta.validation : undefined;   // undefined : pas encore lue
+  let finiPJ;   // premier jet : undefined = pas lu, 0 = lecture en cours, null = pas fini, objet = fini
   const verrou = () => !admin && !!validation;   // livre validé : plus de commentaire du client
   const titreEtape = etape === 'bat' ? 'Relire le bon à tirer' : etape === 'premier_jet' ? 'Feuilleter le premier jet' : 'Relire le livre';
   el.innerHTML = `<div class="relecture">
@@ -300,7 +302,29 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
     let ferme = notes.querySelector('.rl-ferme');
     if (verrou() && !ferme) { notes.insertAdjacentHTML('afterbegin', '<p class="rl-ferme">Vous avez validé ce livre pour l’impression. Vos commentaires restent visibles ci-dessous ; pour en ajouter, rouvrez votre relecture (bouton en haut de la page), tant que l’impression n’est pas lancée.</p>'); }
     if (!verrou() && ferme) ferme.remove();
-    if (etape === 'premier_jet') { zone.innerHTML = `<div class="rl-etape"><p><b>Premier jet.</b> Découvrez-le au calme, en prenant votre temps : c’est souvent un moment d’émotion. Vos commentaires nous servent à préparer le bon à tirer : la version que vous relirez, que vous pourrez encore faire corriger, puis valider pour l’impression.</p></div>`; return; }
+    if (etape === 'premier_jet') {
+      // 28/11/2026 (Lucile ne trouvait pas comment dire qu'elle avait fini) : au premier jet, un lecteur dit « J'ai fini ma relecture » ;
+      // ses commentaires partent alors tout de suite en correction et la version suivante est le bon à tirer.
+      const lecteurPJ = !admin || (meta.lecteurs || []).map(x => String(x).toLowerCase()).includes(String(U.email || '').toLowerCase());
+      const intro = `<p><b>Premier jet.</b> Découvrez-le au calme, en prenant votre temps : c’est souvent un moment d’émotion. Vos commentaires nous servent à préparer le bon à tirer : la version que vous relirez, que vous pourrez encore faire corriger, puis valider pour l’impression.</p>`;
+      if (finiPJ === undefined && S.finiPremierJet) { zone.innerHTML = `<div class="rl-etape">${intro}</div>`; S.finiPremierJet(meta.id, L.version || '').then(v => { finiPJ = v || null; majEtape(); }).catch(() => { finiPJ = null; majEtape(); }); finiPJ = 0; return; }
+      if (finiPJ === 0) { zone.innerHTML = `<div class="rl-etape">${intro}</div>`; return; }
+      if (finiPJ) { zone.innerHTML = `<div class="rl-etape valide"><p><b>Relecture du premier jet terminée</b> le ${esc(quandFr(finiPJ.quand))}${admin ? ` par ${esc(finiPJ.par)}` : ''}. ${admin ? 'La passe vers le bon à tirer est lancée.' : 'Merci ! Nous préparons le bon à tirer avec vos commentaires et vous prévenons dès qu’il est prêt.'}</p></div>`; return; }
+      if (!lecteurPJ || !S.finirPremierJet) { zone.innerHTML = `<div class="rl-etape">${intro}</div>`; return; }
+      zone.innerHTML = `<div class="rl-etape">${intro}<button class="btn btn-1" data-fini-pj>J’ai fini ma relecture</button>
+        <div class="rl-confirmer" hidden role="dialog" aria-labelledby="rl-pj-t"><p id="rl-pj-t"><b>Vous avez fini de lire ce premier jet ?</b></p>
+        <p>Nous reprenons tout de suite vos commentaires et vous envoyons le bon à tirer : c’est lui que vous validerez pour l’impression.</p>
+        <div class="rangee"><button class="btn btn-1" data-oui>Oui, j’ai fini</button><button class="btn" data-non>Pas encore</button></div><p class="msg-erreur" role="alert"></p></div></div>`;
+      const bf = zone.querySelector('[data-fini-pj]'), cf = zone.querySelector('.rl-confirmer');
+      bf.onclick = () => { cf.hidden = false; bf.hidden = true; };
+      cf.querySelector('[data-non]').onclick = () => { cf.hidden = true; bf.hidden = false; };
+      cf.querySelector('[data-oui]').onclick = async e => {
+        e.target.disabled = true;
+        try { await S.finirPremierJet(meta.id, L.version || ''); finiPJ = {par: U.email, quand: new Date().toISOString(), version: L.version || ''}; majEtape(); }
+        catch (err) { console.error(err); e.target.disabled = false; cf.querySelector('.msg-erreur').textContent = 'Ce n’est pas enregistré. Réessayez dans un instant ; si cela recommence, écrivez-nous.'; }
+      };
+      return;
+    }
     if (etape !== 'bat') { zone.innerHTML = ''; return; }
     if (validation === undefined) { zone.innerHTML = ''; return; }
     if (validation) {

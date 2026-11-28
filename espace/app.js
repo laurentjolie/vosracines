@@ -77,6 +77,15 @@ async function sourceFirebase() {
     validation: async id => { const d = await fb.getDoc(fb.doc(db, 'arbres', id, 'validation', 'bat')); if (!d.exists()) return null; const x = d.data(); return {...x, quand: x.quand && x.quand.toDate ? x.quand.toDate().toISOString() : x.quand}; },
     abonnerPush: (id, sub) => fb.setDoc(fb.doc(db, 'push', id), {sub: JSON.stringify(sub), par: U.email, ua: navigator.userAgent.slice(0, 160), cree: fb.serverTimestamp()}),   // 18/11/2026
     valider: (id, version) => fb.setDoc(fb.doc(db, 'arbres', id, 'validation', 'bat'), {par: U.email, quand: fb.serverTimestamp(), version}),
+    // 28/11/2026 (Lucile : pas de bouton pour dire qu'elle a fini de relire le premier jet) : « J'ai fini ma relecture » au premier jet,
+    // un document par version (validation/premier_jet_V1) ; HQ lance alors la passe vers le bon à tirer sans attendre.
+    finiPremierJet: async (id, version) => { const d = await fb.getDoc(fb.doc(db, 'arbres', id, 'validation', 'premier_jet_' + version)); if (!d.exists()) return null; const x = d.data(); return {...x, quand: x.quand && x.quand.toDate ? x.quand.toDate().toISOString() : x.quand}; },
+    // 28/11/2026 : lectures (qui ouvre quoi, jusqu'où il feuillette) ; jamais pour l'administrateur
+    lu: (id, quoi, planche, planches) => { if (U.admin) return Promise.resolve(); const x = {email: U.email, derniere: fb.serverTimestamp(), vue: quoi};
+      if (planche == null) x.jours = fb.arrayUnion(new Date().toISOString().slice(0, 10)); else { x.planche = planche; x.planches = planches; x.vues = fb.arrayUnion(planche); }
+      return fb.setDoc(fb.doc(db, 'arbres', id, 'lectures', U.email), x, {merge: true}).catch(e => console.warn('lecture', e)); },
+    lectures: async (depuis, ids) => (await Promise.all(ids.map(async id => (await fb.getDocs(fb.collection(db, 'arbres', id, 'lectures'))).docs.map(d => { const x = d.data(); return {...x, arbre: id, derniere: x.derniere && x.derniere.toDate ? x.derniere.toDate().toISOString() : ''}; }).filter(x => x.derniere >= depuis.toISOString())))).flat(),
+    finirPremierJet: (id, version) => fb.setDoc(fb.doc(db, 'arbres', id, 'validation', 'premier_jet_' + version), {par: U.email, quand: fb.serverTimestamp(), version}),
     // 10/11/2026 (Laurent : une seule réouverture sans son accord) : on note la réouverture, puis on retire la validation
     reouvert: async id => (await fb.getDoc(fb.doc(db, 'arbres', id, 'validation', 'reouverture'))).exists(),
     devalider: async id => {
@@ -163,6 +172,9 @@ async function sourceDev() {   // données locales pour essayer l'interface sans
     majRetour: async () => {}, supprimerRetour: async (id, rid) => { devRetours = devRetours.filter(x => x.id !== rid); },
     ouvrirRelecture: async () => {},
     validation: async id => devValidation[id] || null,
+    lu: async () => {}, lectures: async () => [],
+    finiPremierJet: async (id, version) => devValidation[id + ':pj:' + version] || null,
+    finirPremierJet: async (id, version) => { devValidation[id + ':pj:' + version] = {par: user.email, quand: new Date().toISOString(), version}; },
     valider: async (id, version) => { devValidation[id] = {par: user.email, quand: new Date().toISOString(), version}; },
     reouvert: async id => !!(devValidation[id + ':r']),
     devalider: async id => { devValidation[id + ':r'] = true; delete devValidation[id]; },
@@ -335,6 +347,7 @@ function marquer(etat) {
   const k = cleEtat(etat);
   if (restauration) { cleCourante = k; return; }
   if (k === cleCourante) return;
+  if (!restauration && etat.id && ['relire', 'arbre', 'orienter'].includes(etat.p) && S.lu && !vuComme) S.lu(etat.id, etat.p);
   if (cleCourante === null) history.replaceState(etat, ''); else history.pushState(etat, '');
   cleCourante = k;
 }
@@ -379,6 +392,8 @@ ${U.admin ? `<li><button data-m="notif">${'Notification' in window && Notificati
     ${vuComme ? `<div class="bandeau-admin">Vous voyez l’espace de <b>${esc(vuComme)}</b>. <button class="btn-lien" data-m="revenir">Revenir</button></div>` : ''}`;
 }
 function brancherBarre() {
+  // 28/11/2026 (Lucile : le logo doit ramener à « Vos livres ») : sans rechargement, donc sans restaurer la page quittée
+  $app.querySelectorAll('.barre .logo').forEach(l => l.onclick = e => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); arbreActif = null; accueil(); });
   const m = $app.querySelector('.menu-compte'); if (!m) return;
   const b = m.querySelector('button'), ul = m.querySelector('ul');
   b.onclick = () => { const o = !ul.hidden; ul.hidden = o; b.setAttribute('aria-expanded', String(!o)); };
@@ -710,6 +725,7 @@ async function pageAdmin(onglet) {
       ${blocTravail(travail)}
       <div class="kpis" id="kpis"></div>
       <div class="visites" id="visites"></div>
+      <div class="lectures" id="lectures"></div>
       <div class="outils"><label class="cache-visuel" for="filtre">Rechercher</label><input id="filtre" type="search" placeholder="Nom, adresse, titre…"></div>
       <ul class="adm-clients">${clients.map(ligneClient).join('')}</ul>
       ${orphelins.length ? `<h2 class="sv-h2">Arbres sans client</h2><ul class="adm-clients">${orphelins.map(a => ligne(a.titre, court(a), a, a.validation, actionsArbre(a, true), (a.titre + ' ' + (a.sous_titre || '')).toLowerCase())).join('')}</ul>` : ''}
@@ -720,6 +736,12 @@ async function pageAdmin(onglet) {
   brancherBarre();
   const kp = $app.querySelector('#kpis'); if (kp) try { dessinerKpis(kp, suivis, arbres); } catch (e) { console.warn(e); }
   const vi = $app.querySelector('#visites'); if (vi) try { dessinerVisites(vi, visites, comptes); } catch (e) { console.warn(e); }
+  const le = $app.querySelector('#lectures');
+  if (le && S.lectures) S.lectures(new Date(Date.now() - 14 * 864e5), arbres.map(a => a.id)).then(L => {
+    const titre = id => (arbres.find(a => a.id === id) || {}).titre || id, quoi = {relire: 'livre', arbre: 'arbre', orienter: 'orientation'};
+    L.sort((a, b) => b.derniere.localeCompare(a.derniere));
+    le.innerHTML = `<h2 class="sv-h2">Lectures des 14 derniers jours</h2>` + (L.length ? `<table class="adm-visites"><thead><tr><th>Qui</th><th>Livre</th><th>Dernière fois</th><th>Jours d’ouverture</th><th>Doubles pages vues</th></tr></thead><tbody>${L.map(x => `<tr><td>${esc(x.email)}</td><td>${esc(titre(x.arbre))}</td><td>${esc(new Date(x.derniere).toLocaleString('fr-FR', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}))} (${esc(quoi[x.vue] || x.vue || '')})</td><td>${(x.jours || []).length}</td><td>${x.planches ? `${(x.vues || []).length} sur ${x.planches}` : '·'}</td></tr>`).join('')}</tbody></table>` : '<p class="petit">Aucune lecture notée pour l’instant (mesure en place depuis le 28/11).</p>');
+  }).catch(e => { console.warn(e); le.innerHTML = ''; });
   $app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => pageAdmin(b.dataset.t));
   // un seul menu « ⋯ » ouvert à la fois ; il se referme après une action ou un clic ailleurs
   const menus = [...$app.querySelectorAll('.adm-menu')];
