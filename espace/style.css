@@ -266,8 +266,8 @@ details.niveaux li{margin:6px 0}
 .rl-tete h1{font-size:22px;margin:0}
 .rl-aide{margin:0;max-width:560px;font-size:15px;color:var(--ink-soft)}
 .rl-ouvrir{font-weight:600;display:flex;gap:8px;align-items:center}
-.rl-corps{flex:1;display:grid;grid-template-columns:260px minmax(0,1fr) 380px;min-height:0;transition:grid-template-columns .25s}
-.rl-corps.nav-ferme{grid-template-columns:52px minmax(0,1fr) 380px}
+.rl-corps{flex:1;display:grid;grid-template-columns:260px minmax(0,1fr) 8px var(--notes-w,380px);min-height:0}
+.rl-corps.nav-ferme{grid-template-columns:52px minmax(0,1fr) 8px var(--notes-w,380px)}
 .rl-pages{overflow-y:auto;padding:20px 24px 80px;background:var(--bg-2)}
 .planche{max-width:1100px;margin:0 auto 34px}
 .rl-lib{font:600 14px var(--f-ui);color:var(--ink-soft);margin:0 0 8px;text-transform:uppercase;letter-spacing:.06em}
@@ -757,3 +757,18 @@ i.vs-a,path.vs-a{background:#8A3A17;fill:#8A3A17}
   .rl-nav.ferme .rl-nav-bt span{display:inline}
 }
 @media (max-width:900px){.rl-mobile{left:auto;right:12px;transform:none}.rl-nav.ferme .rl-nav-bt{bottom:16px}}
+
+/* 28/11/2026 (Lucile) : en-tête de relecture réductible, cadre des commentaires de largeur réglable */
+.rl-reduire{border:1px solid var(--line);background:var(--bg);border-radius:8px;min-height:36px;padding:0 12px;font:600 14px var(--f-ui);color:var(--ink-soft);cursor:pointer}
+.relecture.compacte .rl-tete{padding:4px 16px;gap:4px 16px}
+.relecture.compacte .rl-tete h1{font-size:16px}
+.relecture.compacte .rl-tete .petit,.relecture.compacte .rl-aide{display:none}
+.relecture.compacte .rl-etape{padding:4px 16px;font-size:14px}
+.relecture.compacte .rl-etape p{flex:1 1 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.relecture.compacte .rl-etape .btn{min-height:34px;padding:0 14px;font-size:15px}
+.rl-poignee{cursor:col-resize;background:var(--line);position:relative;touch-action:none}
+.rl-poignee::after{content:"";position:absolute;left:2px;top:50%;width:4px;height:40px;margin-top:-20px;border-radius:2px;background:var(--line-strong)}
+.rl-poignee:hover,.rl-poignee:focus-visible,.relecture.glisse .rl-poignee{background:var(--accent)}
+.relecture.glisse{cursor:col-resize;user-select:none}
+.rl-notes{border-left:0}
+@media (max-width:900px){.rl-poignee{display:none}.rl-corps,.rl-corps.nav-ferme{grid-template-columns:1fr}}

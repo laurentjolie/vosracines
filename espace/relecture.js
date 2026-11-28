@@ -48,12 +48,14 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
     <div class="rl-tete"><div><h1>${titreEtape}</h1><p class="petit">${esc(meta.titre)} · version ${esc(L.version || '')} · ${N} pages</p></div>
       <p class="rl-aide">Écrivez votre remarque sur la page affichée, dans le cadre « Commentaires ». Pour viser une phrase précise, vous pouvez aussi la sélectionner, ou toucher le numéro d’une image.</p>
       <div class="rl-zoom" role="group" aria-label="Taille des pages"><button type="button" data-z="-" aria-label="Rapetisser">−</button><span class="rl-z">100 %</span><button type="button" data-z="+" aria-label="Agrandir">+</button><button type="button" data-z="1">Ajuster</button></div>
-      ${admin ? `<label class="rl-ouvrir"><input type="checkbox" ${meta.relecture ? 'checked' : ''}> Relecture ouverte au client</label>` : ''}</div>
+      ${admin ? `<label class="rl-ouvrir"><input type="checkbox" ${meta.relecture ? 'checked' : ''}> Relecture ouverte au client</label>` : ''}
+      <button type="button" class="rl-reduire" aria-expanded="true" title="Réduire ou déplier l’en-tête">Réduire l’en-tête</button></div>
     <div class="rl-etape-zone" aria-live="polite"></div>
     <div class="rl-corps">
       <nav class="rl-nav" aria-label="Sommaire du livre"><button type="button" class="rl-nav-bt" aria-expanded="true" aria-controls="rl-nav-liste" title="Rentrer ou sortir le sommaire"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Sommaire</span></button>
         <ol class="rl-nav-liste" id="rl-nav-liste"><li><button type="button" data-nav="1"><span class="t">Couverture</span><span class="n">1</span></button></li></ol></nav>
       <div class="rl-pages">${PL.map((pl, k) => `<section class="planche" data-pl="${k}" aria-label="${libPlanche(pl)}"><h2 class="rl-lib">${libPlanche(pl)}</h2><div class="pl-pages">${pl.map(n => n ? `<div class="pg" data-n="${n}" style="aspect-ratio:148/210"><span class="pg-num">${n}</span></div>` : '<div class="pg vide" aria-hidden="true"></div>').join('')}</div></section>`).join('')}</div>
+      <div class="rl-poignee" role="separator" aria-orientation="vertical" aria-label="Largeur du cadre des commentaires (glisser, ou flèches du clavier)" tabindex="0"></div>
       <aside class="rl-notes" aria-label="Commentaires">
         <h2 class="rl-ici"></h2>
         <form class="rl-form"><div class="rl-ref" hidden></div>
@@ -214,11 +216,33 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
   // le sommaire du livre (lu sur sa page « Sommaire ») reste à gauche ; le chapitre en cours est surligné.
   const nav = el.querySelector('.rl-nav'), navBt = nav.querySelector('.rl-nav-bt'), navListe = nav.querySelector('.rl-nav-liste');
   const etroit = () => innerWidth <= 900;
-  let navOuvert = !etroit(); try { const v = localStorage.getItem('vr-nav-livre'); if (v && !etroit()) navOuvert = v === '1'; } catch (e) {}
+  let navOuvert = innerWidth >= 1500; try { const v = localStorage.getItem('vr-nav-livre'); if (v && !etroit()) navOuvert = v === '1'; } catch (e) {}
   function majNavOuvert() { nav.classList.toggle('ferme', !navOuvert); navBt.setAttribute('aria-expanded', String(navOuvert)); el.querySelector('.rl-corps').classList.toggle('nav-ferme', !navOuvert); }
   navBt.onclick = () => { navOuvert = !navOuvert; majNavOuvert(); if (!etroit()) try { localStorage.setItem('vr-nav-livre', navOuvert ? '1' : '0'); } catch (e) {} };
   nav.addEventListener('click', e => { const b = e.target.closest('[data-nav]'); if (!b) return; aller(+b.dataset.nav); if (etroit()) { navOuvert = false; majNavOuvert(); } });
   majNavOuvert();
+
+  // 28/11/2026 (Lucile : « trop d'espace au-dessus du livre », et un cadre des commentaires de largeur réglable) :
+  // l'en-tête se réduit d'un clic (mémorisé), et la séparation entre les pages et les commentaires se fait glisser.
+  const rel = el.querySelector('.relecture'), corps = el.querySelector('.rl-corps'), btR = el.querySelector('.rl-reduire');
+  let compact = innerHeight < 900; try { const v = localStorage.getItem('vr-rl-compact'); if (v) compact = v === '1'; } catch (e) {}
+  function majCompact() { rel.classList.toggle('compacte', compact); btR.textContent = compact ? 'Déplier l’en-tête' : 'Réduire l’en-tête'; btR.setAttribute('aria-expanded', String(!compact)); }
+  btR.onclick = () => { compact = !compact; majCompact(); try { localStorage.setItem('vr-rl-compact', compact ? '1' : '0'); } catch (e) {} };
+  majCompact();
+  const poignee = el.querySelector('.rl-poignee');
+  const largeur = w => { const r = corps.getBoundingClientRect(); w = Math.round(Math.max(260, Math.min(w, r.width * 0.6, 900))); corps.style.setProperty('--notes-w', w + 'px'); return w; };
+  try { const w = +localStorage.getItem('vr-rl-notes-w'); if (w) largeur(w); } catch (e) {}
+  const garder = w => { try { localStorage.setItem('vr-rl-notes-w', String(w)); } catch (e) {} };
+  poignee.addEventListener('pointerdown', e => {
+    e.preventDefault(); poignee.setPointerCapture(e.pointerId); rel.classList.add('glisse');
+    const bouge = ev => largeur(corps.getBoundingClientRect().right - ev.clientX);
+    const fin = ev => { poignee.removeEventListener('pointermove', bouge); poignee.removeEventListener('pointerup', fin); rel.classList.remove('glisse'); garder(largeur(corps.getBoundingClientRect().right - ev.clientX)); };
+    poignee.addEventListener('pointermove', bouge); poignee.addEventListener('pointerup', fin);
+  });
+  poignee.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault();
+    const w = notes.getBoundingClientRect().width + (e.key === 'ArrowLeft' ? 30 : -30); garder(largeur(w));
+  });
   let entreesNav = [];
   function majNavIci() {
     const ps = pagesDe(courante), haut = Math.max(...ps);
