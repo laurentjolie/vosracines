@@ -559,15 +559,14 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
     const sp = e.target.closest('.pg-texte span'); if (!sp) return;
     const s = getSelection(); if (s && !s.isCollapsed && s.toString().trim().length > 1) return;   // une sélection : la barre s'en occupe
     const T = cibleDe(sp); if (!T) return;
-    if (T.type !== 'ligne' && modifiable(T)) { ouvrirEditeur(T); return; }
+    // 29/11 soir (Laurent : « quand je sélectionne du texte, ça m'oblige à le changer… je voudrais pouvoir le commenter ») : plus d'éditeur ouvert d'office, la barre propose toujours les deux
     const m = modeles.get(T.n), l = m && m.lignes[T.i];
     montrerActions(e.clientX - 60, e.clientY, 'clic', T, l ? l.t : sp.textContent, T.n);
     if (!actions.hidden) { visee = sp; sp.classList.add('visee'); }   // on voit quelle ligne est visée (utile au doigt, les lignes sont fines)
   });
   pagesEl.addEventListener('dblclick', e => {
     const sp = e.target.closest('.pg-texte span'); if (!sp || e.target.closest('.pg-edit')) return;
-    const T = cibleDe(sp); if (!T || !modifiable(T)) return;
-    e.preventDefault(); getSelection().removeAllRanges(); ouvrirEditeur(T);
+    // 29/11 soir : le double clic sélectionne le mot (la barre propose « Modifier » et « Commenter ») au lieu d'ouvrir l'éditeur
   });
   pagesEl.addEventListener('keydown', e => { const c = e.target.closest && e.target.closest('.pg-corr'); if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); c.click(); } });
   // appui long (téléphone, tablette) : ouvre le champ ; le clavier vient quand le doigt se lève
@@ -576,12 +575,12 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
   pagesEl.addEventListener('pointerdown', e => {
     if (e.pointerType !== 'touch') return; const sp = e.target.closest('.pg-texte span'); if (!sp) return;
     const T = cibleDe(sp); if (!T || !modifiable(T)) return;
-    finAppui(); appui = {x: e.clientX, y: e.clientY, k: setTimeout(() => { appui = null; ignoreClic = Date.now(); getSelection().removeAllRanges(); ouvrirEditeur(T); try { navigator.vibrate && navigator.vibrate(12); } catch (x) {} }, 520)};
+    // 29/11 soir : l'appui long laisse le téléphone sélectionner le texte ; la barre « Modifier / Commenter » vient avec la sélection
+    finAppui();
   });
   pagesEl.addEventListener('pointermove', e => { if (appui && Math.hypot(e.clientX - appui.x, e.clientY - appui.y) > 10) finAppui(); });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => pagesEl.addEventListener(t, finAppui));
   pagesEl.addEventListener('touchend', () => { if (editeur && Date.now() - ignoreClic < 1500) editeur.ta.focus({preventScroll: true}); });
-  pagesEl.addEventListener('contextmenu', e => { if (tactile() && e.target.closest('.pg-texte span')) e.preventDefault(); });
   const surAilleurs = e => { if (!el.isConnected) { document.removeEventListener('pointerdown', surAilleurs, true); return; } if (!actions.hidden && actionsMode === 'clic' && !actions.contains(e.target)) masquerActions(); };
   document.addEventListener('pointerdown', surAilleurs, true);
 
