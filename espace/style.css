@@ -986,3 +986,15 @@ details[open]>summary .ch-plie::after{content:"Refermer ▴"}
   .pg-edit-aide{display:none}
   .rl-modale .rl-confirmer .btn{width:100%;white-space:normal;padding:8px 14px}
 }
+/* 29/11/2026 : onglet Chantiers */
+.chantiers .ch-ajout{margin:8px 0 20px}
+.chantiers .ch-ajout .rangee{display:flex;gap:8px}
+.chantiers .ch-ajout input{flex:1;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font:inherit}
+.ch-liste{list-style:none;padding:0;margin:0 0 18px}
+.ch-t{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:8px}
+.ch-l1{display:flex;gap:10px;align-items:baseline}
+.ch-l1 b{flex:1}
+.ch-id{font-variant-numeric:tabular-nums;color:var(--ink-soft);font-size:13px}
+.ch-qui{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--ink-soft)}
+.ch-dem{font-size:14px;font-style:italic;color:var(--ink-soft);margin-top:4px}
+.ch-meta{font-size:12px;color:var(--ink-soft);margin-top:4px}

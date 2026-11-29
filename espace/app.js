@@ -136,6 +136,9 @@ async function sourceFirebase() {
     visites: async depuis => (await fb.getDocs(fb.query(fb.collection(db, 'visites'), fb.where('cree', '>=', depuis)))).docs.map(d => { const x = d.data(); return {id: d.id, src: x.src || '', ref: x.ref || '', cree: x.cree && x.cree.toDate ? x.cree.toDate().toISOString() : ''}; }),
     suivis: async () => (await fb.getDocs(fb.collection(db, 'suivi'))).docs.filter(d => !d.id.startsWith('_')).map(d => ({...JSON.parse(d.data().d), maj: d.data().maj || ''})),
     travail: async () => { const d = await fb.getDoc(fb.doc(db, 'suivi', '_travail')); return d.exists() ? {...JSON.parse(d.data().d), maj: d.data().maj || ''} : null; },
+    // 29/11/2026 (Laurent : « une file d'attente des tickets… pour ne rien oublier ») : la file des chantiers, tenue sur HQ
+    chantiers: async () => { const d = await fb.getDoc(fb.doc(db, 'suivi', '_chantiers')); return d.exists() ? {...JSON.parse(d.data().d), maj: d.data().maj || ''} : null; },
+    demanderChantier: texte => fb.addDoc(fb.collection(db, 'chantiers_demandes'), {texte, par: U.email, quand: fb.serverTimestamp()}),
     // 09/11 : une pièce jointe de mail (pj/{id}, morceaux base64) rendue en Blob
     pj: async id => {
       const m = await fb.getDoc(fb.doc(db, 'pj', id)); if (!m.exists()) throw new Error('pièce pas encore publiée par HQ (dix minutes au plus)');
@@ -203,6 +206,8 @@ async function sourceDev() {   // données locales pour essayer l'interface sans
     supprimerDepot: async (id, did) => { devDepots = devDepots.filter(x => x.id !== did); devGarder(); },
     suivis: async () => { try { return await (await fetch('dev/suivi.json')).json(); } catch (e) { return []; } },
     travail: async () => { try { return await (await fetch('dev/travail.json')).json(); } catch (e) { return null; } },
+    chantiers: async () => { try { return await (await fetch('dev/chantiers.json')).json(); } catch (e) { return null; } },
+    demanderChantier: async () => {},
   };
 }
 
@@ -665,9 +670,34 @@ async function activerNotifications(b) {
     dire('Notifications : actives sur cet appareil');
   } catch (e) { console.warn(e); dire('Échec : ' + (e.message || e)); }
 }
+// 29/11/2026 : onglet « Chantiers » : la file tenue sur HQ (projets/vosracines/tickets), une seule lecture ; une demande d'une ligne
+// part dans chantiers_demandes, HQ en fait un ticket (rangé ensuite par Cowork).
+async function pageChantiers() {
+  document.title = 'Chantiers · Vos Racines';
+  const SECTIONS = [['en-cours', 'En cours'], ['pour-laurent', 'Pour toi (une décision)'], ['a-faire', 'À faire, dans l’ordre'], ['attente', 'En attente d’une réponse'], ['bloque', 'Bloqué'], ['fait', 'Fait récemment']];
+  const QUI = {hq: 'HQ', cowork: 'Cowork', laurent: 'Toi'};
+  let C = null; try { C = await S.chantiers(); } catch (e) { console.warn(e); }
+  const ligne = (t, sec) => `<li class="ch-t"><div class="ch-l1"><span class="ch-id">${esc(t.id || '')}</span><b>${esc(t.titre || '')}</b><span class="ch-qui">${esc(QUI[t.qui] || t.qui || '')}</span></div>
+    ${t.demande ? `<div class="ch-dem">${esc(t.demande)}</div>` : ''}<div class="ch-meta">${esc([sec === 'en-cours' && t.debut ? 'depuis ' + t.debut : '', sec === 'fait' && t.fini ? 'fini ' + t.fini : '', t.tentatives && t.tentatives !== '0' ? t.tentatives + ' tentative(s)' : '', 'créé ' + (t.cree || '')].filter(Boolean).join(' · '))}</div></li>`;
+  $app.innerHTML = barre() + `<main class="page large"><div class="admin">
+    <nav class="rail" aria-label="Administration"><button data-t="clients">Clients</button><button data-t="archiviste">Archiviste</button><button data-t="chantiers" aria-current="true">Chantiers</button></nav>
+    <section class="chantiers"><h1>Chantiers</h1>
+      <form class="ch-ajout" id="ch-form"><label class="etiq" for="ch-txt">Une demande, une idée, un défaut : une ligne suffit</label>
+        <div class="rangee"><input id="ch-txt" type="text" required maxlength="500" placeholder="Ex. : sur la carte, afficher le nom des communes au survol"><button class="btn btn-1" type="submit">Ajouter</button></div>
+        <p class="note-ok" id="ch-ok" role="status"></p></form>
+      ${C ? SECTIONS.map(([k, lib]) => (C[k] || []).length ? `<h2 class="sv-h2">${lib} <small>(${C[k].length})</small></h2><ol class="ch-liste">${C[k].map(t => ligne(t, k)).join('')}</ol>` : '').join('') + `<p class="petit">Mis à jour par HQ le ${esc(String(C.maj || '').slice(0, 16).replace('T', ' à '))}.</p>` : '<p>La file n’est pas encore publiée par HQ.</p>'}
+    </section></div></main>`;
+  brancherBarre();
+  $app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => pageAdmin(b.dataset.t));
+  const f = $app.querySelector('#ch-form');
+  f.onsubmit = async ev => { ev.preventDefault(); const i = f.querySelector('#ch-txt'), t = i.value.trim(); if (!t) return;
+    try { await S.demanderChantier(t); i.value = ''; f.querySelector('#ch-ok').textContent = 'Merci, c’est noté : HQ en fait un ticket dans les cinq minutes.'; }
+    catch (e) { console.error(e); f.querySelector('#ch-ok').textContent = 'Pas enregistré, réessayez dans un instant.'; } };
+}
 async function pageAdmin(onglet) {
   if (onglet === 'arbres') onglet = 'clients';
   marquer({p: 'admin', o: onglet});
+  if (onglet === 'chantiers') return pageChantiers();
   document.title = 'Administration · Vos Racines';
   const [arbres, comptes, suivis, travail, visites] = await Promise.all([S.tousArbres(), S.comptes(), S.suivis ? S.suivis().catch(() => []) : [], S.travail ? S.travail().catch(() => null) : null, S.visites ? S.visites(new Date(Date.now() - 31 * 864e5)).catch(e => { console.warn(e); return []; }) : []]);
   // 02/11/2026 (D1) : étape du livre et validation du bon à tirer, visibles dans l'onglet Clients
@@ -736,7 +766,7 @@ async function pageAdmin(onglet) {
     return ligne(c.nom || c.emails[0], (as.length ? as.map(x => pourDe(x) + court(x)).join(' · ') : court(a)) + (passesCourt ? ' · ' + passesCourt : ''), a, a && a.validation, menuP,
       (c.nom + ' ' + c.emails.join(' ') + ' ' + c.arbres.map(titre).join(' ')).toLowerCase(), ferme); };
   $app.innerHTML = barre() + `<main class="page large"><div class="admin">
-    <nav class="rail" aria-label="Administration"><button data-t="clients" aria-current="${onglet === 'clients'}">Clients</button><button data-t="archiviste" aria-current="${onglet === 'archiviste'}">Archiviste</button></nav>
+    <nav class="rail" aria-label="Administration"><button data-t="clients" aria-current="${onglet === 'clients'}">Clients</button><button data-t="archiviste" aria-current="${onglet === 'archiviste'}">Archiviste</button><button data-t="chantiers" aria-current="${onglet === 'chantiers'}">Chantiers</button></nav>
     <section>${onglet === 'archiviste' ? `<h1>Archiviste</h1><div id="suivi"></div>` : `<h1>Clients</h1>
       ${blocTravail(travail)}
       <div class="kpis" id="kpis"></div>
