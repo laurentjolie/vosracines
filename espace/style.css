@@ -998,3 +998,7 @@ details[open]>summary .ch-plie::after{content:"Refermer ▴"}
 .ch-qui{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--ink-soft)}
 .ch-dem{font-size:14px;font-style:italic;color:var(--ink-soft);margin-top:4px}
 .ch-meta{font-size:12px;color:var(--ink-soft);margin-top:4px}
+/* 29/11/2026 : lien discret dans une confirmation (« Valider quand même, sans ces corrections ») */
+.rl-sans{margin:10px 0 0;text-align:center}
+.rl-lien{background:none;border:0;padding:4px;color:var(--encre-2,#6b5a4a);text-decoration:underline;font:inherit;font-size:14px;cursor:pointer}
+.rl-lien:hover,.rl-lien:focus-visible{color:var(--accent,#a8441e)}
