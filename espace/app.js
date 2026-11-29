@@ -146,13 +146,27 @@ async function sourceFirebase() {
     },
   };
 }
-let devRetours = [], devChoix = null, devDepots = [], devValidation = {};
+// 29/11/2026 : l'état d'essai (commentaires, choix, dépôts, validation) survit au rafraîchissement de la page (sessionStorage,
+// donc un nouvel onglet repart de zéro). « &cas= » essaie d'autres situations : premier-jet, sans-livre, choix-fermes, lecteur
+// (l'administrateur est aussi lecteur du livre) ; plusieurs cas se séparent par une virgule.
+const CAS = (params.get('cas') || '').split(',').filter(Boolean), CLE_DEV = `vr-dev-${DEV}-${CAS.join('+')}`;
+let devRetours = [], devChoix = null, devDepots = [], devValidation = {}, devMeta = {};
+try { const x = JSON.parse(sessionStorage.getItem(CLE_DEV) || 'null'); if (x) { devRetours = x.retours || []; devChoix = x.choix || null; devDepots = x.depots || []; devValidation = x.validation || {}; devMeta = x.meta || {}; } } catch (e) {}
+const devGarder = () => { try { sessionStorage.setItem(CLE_DEV, JSON.stringify({retours: devRetours, choix: devChoix, depots: devDepots, validation: devValidation, meta: devMeta})); } catch (e) {} };
 async function sourceDev() {   // données locales pour essayer l'interface sans Firebase
   const idx = await (await fetch('dev/arbres/index.json')).json();
+  for (const a of idx.arbres) {
+    if (CAS.includes('premier-jet') && a.livre) { a.livre.etape = 'premier_jet'; a.livre.version = 'V1'; delete a.livre.pdf; }
+    if (CAS.includes('sans-livre')) { delete a.livre; a.relecture = false; }
+    if (CAS.includes('choix-fermes')) { a.orientation = false; a.proposition = false; }
+    Object.assign(a, devMeta[a.id] || {});
+  }
   const comptes = {};
   for (const a of idx.arbres) for (const e of a.lecteurs || []) (comptes[e] = comptes[e] || {arbres: []}).arbres.push(a.id);
   const user = DEV === 'admin' ? {email: 'laurentjolie@gmail.com', admin: true} : {email: 'benjaminabdi@gmail.com', admin: false};
   let connecte = lire('vr-dev-sortie') ? null : user;
+  if (CAS.includes('lecteur')) for (const a of idx.arbres) a.lecteurs = [...(a.lecteurs || []), user.email];
+  const majMeta = (id, x) => { const a = idx.arbres.find(y => y.id === id); if (a) Object.assign(a, x); devMeta[id] = {...(devMeta[id] || {}), ...x}; devGarder(); };
   return {
     onUtilisateur: cb => cb(connecte),
     demanderLien: async () => {}, estLien: () => false, entrerParLien: async () => {},
@@ -166,26 +180,27 @@ async function sourceDev() {   // données locales pour essayer l'interface sans
     image: async (id, nom) => `dev/arbres/images/${id}/${nom}`,
     sortir: async () => { ecrire('vr-dev-sortie', '1'); location.reload(); },
     page: async (id, n) => (await fetch(`dev/livre/${id}/${n}.json`)).json(),
-    retours: async () => [...devRetours],
-    modifierRetour: async (id, rid, texte) => { const x = devRetours.find(y => y.id === rid); if (x) x.texte = texte; },
-    ajouterRetour: async (id, r) => { const x = {...r, id: 'r' + Date.now(), auteur: user.email, cree: new Date().toISOString(), statut: 'ouvert'}; devRetours.push(x); return x.id; },
-    majRetour: async () => {}, supprimerRetour: async (id, rid) => { devRetours = devRetours.filter(x => x.id !== rid); },
-    ouvrirRelecture: async () => {},
+    retours: async (id, email) => devRetours.filter(x => !email || x.auteur === email).map(x => ({...x})),
+    modifierRetour: async (id, rid, texte) => { const x = devRetours.find(y => y.id === rid); if (x) x.texte = texte; devGarder(); },
+    ajouterRetour: async (id, r) => { const x = {...r, id: 'r' + Date.now() + Math.random().toString(36).slice(2, 6), auteur: user.email, cree: new Date().toISOString(), statut: 'ouvert'}; devRetours.push(x); devGarder(); return x.id; },
+    majRetour: async (id, rid, x) => { const r = devRetours.find(y => y.id === rid); if (r) Object.assign(r, x); devGarder(); },
+    supprimerRetour: async (id, rid) => { devRetours = devRetours.filter(x => x.id !== rid); devGarder(); },
+    ouvrirRelecture: async (id, oui) => majMeta(id, {relecture: !!oui}),
     validation: async id => devValidation[id] || null,
     lu: async () => {}, lectures: async () => [],
     finiPremierJet: async (id, version) => devValidation[id + ':pj:' + version] || null,
-    finirPremierJet: async (id, version) => { devValidation[id + ':pj:' + version] = {par: user.email, quand: new Date().toISOString(), version}; },
-    valider: async (id, version) => { devValidation[id] = {par: user.email, quand: new Date().toISOString(), version}; },
+    finirPremierJet: async (id, version) => { devValidation[id + ':pj:' + version] = {par: user.email, quand: new Date().toISOString(), version}; devGarder(); },
+    valider: async (id, version) => { devValidation[id] = {par: user.email, quand: new Date().toISOString(), version}; devGarder(); },
     reouvert: async id => !!(devValidation[id + ':r']),
-    devalider: async id => { devValidation[id + ':r'] = true; delete devValidation[id]; },
+    devalider: async id => { devValidation[id + ':r'] = true; delete devValidation[id]; devGarder(); },
     pdf: async (id, n, progres) => { const out = []; for (let k = 0; k < n; k++) { out.push(await (await fetch(`dev/pdf/${id}/${k}.txt`)).text()); if (progres) progres(k + 1, n); } return out; },
-    ouvrirOrientationClient: async () => {},
-    proposition: async id => { try { return await (await fetch(`dev/proposition/${id}.json`)).json(); } catch (e) { return null; } },
+    ouvrirOrientationClient: async (id, oui) => majMeta(id, {orientation: !!oui}),
+    proposition: async id => { const a = idx.arbres.find(y => y.id === id); if (!a || !(a.proposition || a.orientation)) return null; try { return await (await fetch(`dev/proposition/${id}.json`)).json(); } catch (e) { return null; } },
     choix: async () => devChoix, tousChoix: async () => devChoix ? [{email: user.email, ...devChoix}] : [],
-    enregistrerChoix: async (id, e, x) => { devChoix = x; },
+    enregistrerChoix: async (id, e, x) => { devChoix = x; devGarder(); },
     mesDepots: async () => [...devDepots],
-    deposer: async (id, m, parts) => { const x = {...m, id: 'd' + Date.now(), complet: true}; devDepots.push(x); return x.id; },
-    supprimerDepot: async (id, did) => { devDepots = devDepots.filter(x => x.id !== did); },
+    deposer: async (id, m, parts) => { const x = {...m, id: 'd' + Date.now(), auteur: user.email, complet: true}; devDepots.push(x); devGarder(); return x.id; },
+    supprimerDepot: async (id, did) => { devDepots = devDepots.filter(x => x.id !== did); devGarder(); },
     suivis: async () => { try { return await (await fetch('dev/suivi.json')).json(); } catch (e) { return []; } },
     travail: async () => { try { return await (await fetch('dev/travail.json')).json(); } catch (e) { return null; } },
   };
@@ -338,7 +353,7 @@ const memArbre = {}, memLivre = {};
 function retenir() {
   const st = history.state || {};
   if (st.p === 'arbre' && st.ar) memArbre[st.id + '|' + st.v] = st.ar;
-  if (st.p === 'relire' && st.pl != null) memLivre[st.id] = {planche: st.pl, z: st.z};
+  if (st.p === 'relire' && st.pl != null) memLivre[st.id] = {planche: st.pl, z: st.z, anc: st.anc, off: st.off};
 }
 function marquer(etat) {
   etat = {...etat, vc: vuComme || ''};
@@ -369,8 +384,8 @@ async function restaurer(st) {
     else {
       const m = await S.meta(st.id); if (!m) { restauration = false; return accueil(); }
       if (m.livre && m.livre.etape === 'bat') m.validation = await S.validation(st.id).catch(() => null);
-      if (st.p === 'relire') await relecture(m, !!st.adm, {planche: st.pl, z: st.z});
-      else if (st.p === 'orienter') await orientation(m, !!st.adm);
+      // 29/11/2026 : « relire » et « orienter » (anciens états d'historique) rouvrent le même écran « Mon livre »
+      if (st.p === 'relire' || st.p === 'orienter') await livre(m, !!st.adm, st.p === 'relire' ? {planche: st.pl, z: st.z, anc: st.anc, off: st.off} : null);
       else if (st.p === 'partage') await pagePartage(m);
       else { restauration = false; return accueil(); }
     }
@@ -416,26 +431,31 @@ async function accueil() {
   const metas = (await Promise.all((c.arbres || []).map(id => S.meta(id).catch(() => null)))).filter(Boolean);
   // 02/11/2026 (D1) : un bon à tirer validé donne le PDF, même si la relecture a été refermée
   await Promise.all(metas.filter(m => m.livre && m.livre.etape === 'bat').map(async m => { m.validation = await S.validation(m.id).catch(() => null); }));
-  const relire = m => m.livre && (m.relecture || U.admin);
-  const orienter = m => m.orientation || (U.admin && m.proposition);
   const pdfPret = m => m.validation && m.livre && m.livre.pdf && m.livre.pdf.morceaux > 0;
-  const libRelire = m => m.livre && m.livre.etape === 'bat' ? (m.validation ? 'Revoir le livre validé' : 'Relire le bon à tirer') : m.livre && m.livre.etape === 'premier_jet' ? 'Feuilleter le premier jet' : 'Relire le livre';
-  if (metas.length === 1 && !vuComme && !relire(metas[0]) && !orienter(metas[0]) && !pdfPret(metas[0])) return ouvrirArbre(metas[0].id, 'client');
+  // 29/11/2026 (Laurent : « une unique interface pour feuilleter le livre et l'orienter ») : un seul bouton pour le livre,
+  // et une phrase qui dit où il en est.
+  const libLivre = m => m.validation ? 'Revoir mon livre validé' : 'Ouvrir mon livre';
+  const ouEnEst = m => { const L = m.livre || {}, v = L.version ? ' ' + L.version : '';
+    if (!pagesLivre(m)) return 'Votre livre se prépare : choisissez déjà son titre, son style et sa couverture.';
+    if (L.etape === 'bat') return m.validation ? '' : `Bon à tirer${v} : à relire une dernière fois, puis à valider pour l’impression.`;
+    if (L.etape === 'premier_jet') return `Premier jet${v} : à feuilleter et à commenter.`;
+    return 'Votre livre est prêt à feuilleter.'; };
+  if (metas.length === 1 && !vuComme && !accesLivre(metas[0]) && !pdfPret(metas[0])) return ouvrirArbre(metas[0].id, 'client');
   marquer({p: 'accueil'});
   document.title = 'Vos livres · Vos Racines';
   $app.innerHTML = barre() + `<main class="page"><h1>Vos livres</h1>
     ${metas.length ? `<div class="grille">${metas.map(m => `<article class="livre"><h2>${esc(m.titre)}</h2><p class="st">${esc(m.sous_titre || '')}</p>
       <div class="chiffres"><div><b>${m.n_ancetres || 0}</b><span>ancêtres</span></div><div><b>${m.n_personnes || 0}</b><span>personnes</span></div><div><b>${m.generations || 0}</b><span>générations</span></div></div>
-      <div class="rangee"><button class="btn btn-1" data-o="${esc(m.id)}">Ouvrir l’arbre</button>${!vuComme ? `<button class="btn" data-partager="${esc(m.id)}">Partager l’arbre</button>` : ''}${orienter(m) ? `<button class="btn btn-2" data-orienter="${esc(m.id)}">Orienter mon livre</button>` : ''}${relire(m) ? `<button class="btn" data-relire="${esc(m.id)}">${libRelire(m)}</button>` : ''}${pdfPret(m) ? `<button class="btn btn-1" data-pdf="${esc(m.id)}">Télécharger le livre (PDF)</button>` : ''}</div>
+      <div class="rangee"><button class="btn btn-1" data-o="${esc(m.id)}">Ouvrir l’arbre</button>${!vuComme ? `<button class="btn" data-partager="${esc(m.id)}">Partager l’arbre</button>` : ''}${accesLivre(m) ? `<button class="btn btn-2" data-livre="${esc(m.id)}">${ICONE_LIVRE}${libLivre(m)}</button>` : ''}${pdfPret(m) ? `<button class="btn btn-1" data-pdf="${esc(m.id)}">Télécharger le livre (PDF)</button>` : ''}</div>
+      ${accesLivre(m) && ouEnEst(m) ? `<p class="etat-livre">${esc(ouEnEst(m))}</p>` : ''}
       ${m.validation ? `<p class="maj">Validé pour l’impression le ${esc(dateFr(m.validation.quand))}.</p>` : ''}
       <p class="maj">Mis à jour le ${esc(dateFr(m.maj))}</p></article>`).join('')}</div>`
     : c.inscription ? `<p><b>Votre inscription est confirmée.</b> Notre archiviste vous écrit par e-mail pour rassembler ce que vous savez de la famille. Votre arbre généalogique apparaîtra ici dès qu’il comptera une dizaine d’ancêtres.</p><p>Une question ? <a href="mailto:${CONTACT}">${CONTACT}</a></p>`
     : `<p>Votre arbre n’est pas encore en ligne. Nous vous écrirons dès qu’il le sera. Une question ? <a href="mailto:${CONTACT}">${CONTACT}</a></p>`}</main>`;
   brancherBarre();
   $app.querySelectorAll('[data-o]').forEach(b => b.onclick = () => ouvrirArbre(b.dataset.o, 'client'));
-  $app.querySelectorAll('[data-relire]').forEach(b => b.onclick = () => relecture(metas.find(m => m.id === b.dataset.relire), false));
+  $app.querySelectorAll('[data-livre]').forEach(b => b.onclick = () => livre(metas.find(m => m.id === b.dataset.livre), false));
   $app.querySelectorAll('[data-pdf]').forEach(b => b.onclick = () => telechargerPdf(metas.find(m => m.id === b.dataset.pdf), S, b));
-  $app.querySelectorAll('[data-orienter]').forEach(b => b.onclick = () => orientation(metas.find(m => m.id === b.dataset.orienter), false));
   $app.querySelectorAll('[data-partager]').forEach(b => b.onclick = () => pagePartage(metas.find(m => m.id === b.dataset.partager)));
 }
 
@@ -477,33 +497,29 @@ async function ouvrirPartage(j) {
     <div class="bandeau-admin bandeau-partage">Arbre partagé en lecture seule${d.expire ? `, jusqu’au ${esc(dateFr(d.expire))}` : ''}. Réalisé par <a href="https://vosracines.fr" target="_blank" rel="noopener">Vos Racines</a>.</div><div id="arbre"></div>`;
   creerArbre(document.getElementById('arbre'), d, {admin: false, image: null, partage: true});
 }
-async function orientation(meta, admin) {
-  marquer({p: 'orienter', id: meta.id, adm: !!admin});
-  arbreActif = {id: meta.id, version: 'orientation'};
-  document.title = `Orienter ${meta.titre} · Vos Racines`;
-  $app.innerHTML = barre(meta.titre) + `<main class="page">${admin ? `<div class="bandeau-admin statique"><label><input type="checkbox" id="or-ouvert" ${meta.orientation ? 'checked' : ''}> Orientation ouverte au client</label> <span class="petit">Vous voyez ce que verra le client ; vos propres choix ne comptent pas.</span></div><div id="or-recus"></div>` : ''}<div id="orientation"></div></main>`;
-  brancherBarre();
-  if (admin) {
-    $app.querySelector('#or-ouvert').onchange = async e => { await S.ouvrirOrientationClient(meta.id, e.target.checked); meta.orientation = e.target.checked; };
-    const [cs, ds] = await Promise.all([S.tousChoix(meta.id).catch(() => []), S.mesDepots(meta.id, null).catch(() => [])]);
-    const recus = cs.filter(c => c.email !== U.email);
-    $app.querySelector('#or-recus').innerHTML = `<details class="or-recus" ${recus.length ? 'open' : ''}><summary>Choix reçus des clients (${recus.length}) · documents déposés (${ds.length})</summary>${recus.map(c => `<div class="note"><b>${esc(c.email)}</b> · style ${esc(c.theme || '?')} · couverture ${esc(c.couverture || '?')} · quatrième ${esc(c.quatrieme || '?')} · ${(c.images || []).length} image(s)${c.usage_prive ? ' (usage privé confirmé)' : ''}${c.ambiance ? `
-Ambiance : ${esc(c.ambiance)}` : ''}${c.creuser ? `
-À creuser : ${esc(c.creuser)}` : ''}</div>`).join('')}${ds.map(d => `<p class="petit">${esc(d.auteur)} : ${esc(d.nom)} (${esc(d.usage)})${d.complet ? '' : ' · incomplet'}</p>`).join('')}<p class="petit">HQ range les documents dans le dossier de la commande.</p></details>`;
-  }
-  ouvrirOrientation(document.getElementById('orientation'), meta, S, U, {admin, feuilleter: meta.livre ? () => relecture(meta, admin) : null});
-}
-async function relecture(meta, admin, pos = null) {
+// 29/11/2026 (Laurent : « il faut une unique interface pour feuilleter le livre et l'orienter : il ne faut pas deux endroits
+// différents ») : « Mon livre » réunit la relecture et l'orientation. Les pages quand elles sont publiées et ouvertes, les choix
+// (titre, style, couverture, mot d'ouverture, quatrième…) avant, dans et après elles ; sans pages, les choix seuls.
+const pagesLivre = m => !!(m && m.livre && m.livre.pages > 0 && (m.relecture || m.orientation || (U && U.admin)));
+const accesLivre = m => !!m && (pagesLivre(m) || !!m.orientation || !!(U && U.admin && m.proposition));
+async function livre(meta, admin, pos = null) {
   marquer({p: 'relire', id: meta.id, adm: !!admin});
   pos = pos || memLivre[meta.id] || {};
   arbreActif = {id: meta.id, version: 'relecture'};
-  document.title = `Relire ${meta.titre} · Vos Racines`;
+  document.title = `Mon livre : ${meta.titre} · Vos Racines`;
   const vArbre = admin && U.admin && !vuComme ? 'admin' : 'client';
-  $app.innerHTML = barre(meta.titre, '', `<button class="btn bascule" data-bascule title="Voir l’arbre généalogique">${ICONE_ARBRE}<span>L’arbre généalogique</span></button>`) + '<div id="relecture"></div>';
+  const bascule = `<button class="btn bascule" data-bascule title="Voir l’arbre généalogique">${ICONE_ARBRE}<span>L’arbre généalogique</span></button>`;
+  if (pagesLivre(meta)) {
+    $app.innerHTML = barre(meta.titre, '', bascule) + '<div id="relecture"></div>';
+    ouvrirRelecture(document.getElementById('relecture'), meta, S, U, {admin, ...pos});
+  } else {
+    $app.innerHTML = barre(meta.titre, '', bascule) + '<main class="page"><div id="orientation"></div></main>';
+    ouvrirOrientation(document.getElementById('orientation'), meta, S, U, {admin}).catch(e => { console.error(e); document.getElementById('orientation').innerHTML = `<p>Cette page n’a pas pu s’ouvrir. Réessayez dans un instant, ou écrivez-nous à <a href="mailto:${CONTACT}">${CONTACT}</a>.</p>`; });
+  }
   brancherBarre();
   $app.querySelector('[data-bascule]').onclick = () => ouvrirArbre(meta.id, vArbre);
-  ouvrirRelecture(document.getElementById('relecture'), meta, S, U, {admin, ...pos});
 }
+const relecture = livre;
 const dateFr = d => { if (!d) return ''; const x = new Date(d); return isNaN(x) ? d : x.toLocaleDateString('fr-FR', {day: 'numeric', month: 'long', year: 'numeric'}); };
 
 async function ouvrirArbre(id, version) {
@@ -518,12 +534,12 @@ async function ouvrirArbre(id, version) {
     const tous = await S.tousArbres();
     sel = `<label class="cache-visuel" for="choix-arbre">Choisir un arbre</label><select id="choix-arbre">${tous.map(a => ['admin', 'client'].map(v => `<option value="${esc(a.id)}" data-v="${v}" ${a.id === id && v === version ? 'selected' : ''}>${esc(a.titre)}${v === 'client' ? ' (vue client)' : ''}</option>`).join('')).join('')}</select>`;
   }
-  const m = await S.meta(id).catch(() => null), livreOk = m && m.livre && (m.relecture || U.admin);
-  const libLivre = m && m.livre && m.livre.etape === 'premier_jet' ? 'Feuilleter le livre' : 'Relire le livre';
-  $app.innerHTML = barre(d.titre, sel, livreOk ? `<button class="btn bascule" data-bascule title="${libLivre}">${ICONE_LIVRE}<span>${libLivre}</span></button>` : '') + '<div id="arbre"></div>';
+  const m = await S.meta(id).catch(() => null), livreOk = accesLivre(m);
+  const libLivre = 'Mon livre';
+  $app.innerHTML = barre(d.titre, sel, livreOk ? `<button class="btn bascule" data-bascule title="Ouvrir mon livre">${ICONE_LIVRE}<span>${libLivre}</span></button>` : '') + '<div id="arbre"></div>';
   brancherBarre();
   if (livreOk) $app.querySelector('[data-bascule]').onclick = async () => {
-    if (m.livre.etape === 'bat' && !('validation' in m)) m.validation = await S.validation(id).catch(() => null);
+    if (m.livre && m.livre.etape === 'bat' && !('validation' in m)) m.validation = await S.validation(id).catch(() => null);
     relecture(m, U.admin && !vuComme);
   };
   creerArbre(document.getElementById('arbre'), d, {admin: U.admin && version === 'admin', image: nom => S.image(id, nom)});
@@ -700,7 +716,7 @@ async function pageAdmin(onglet) {
     if (L.etape === 'premier_jet') return `premier jet${v}`;
     return `${a.n_ancetres || 0} ancêtres`; };
   const actionsArbre = (a, seul) => `<div class="adm-info"><b>${esc(a.titre)}</b> ${esc(a.sous_titre || '')} · ${a.n_ancetres || 0} ancêtres${a.maj ? ' · ' + esc(new Date(a.maj).toLocaleDateString('fr-FR')) : ''}${a.livre ? `<br>Livre : ${esc(etatLivre(a))}` : ''}</div>
-    <button data-o="${esc(a.id)}" data-v="admin">Ouvrir</button><button data-o="${esc(a.id)}" data-v="client">Vue client</button>${a.proposition ? `<button data-or="${esc(a.id)}">Orientation${a.orientation ? ' (ouverte)' : ''}</button>` : ''}${a.livre ? `<button data-rl="${esc(a.id)}">Relecture${a.relecture ? ' (ouverte)' : ''}</button>` : ''}`;
+    <button data-o="${esc(a.id)}" data-v="admin">Ouvrir</button><button data-o="${esc(a.id)}" data-v="client">Vue client</button>${a.livre || a.proposition || a.orientation ? `<button data-rl="${esc(a.id)}">Livre${[a.livre && a.relecture ? 'relecture ouverte' : '', a.orientation ? 'choix ouverts' : ''].filter(Boolean).length ? ` (${[a.livre && a.relecture ? 'relecture ouverte' : '', a.orientation ? 'choix ouverts' : ''].filter(Boolean).join(', ')})` : ''}</button>` : ''}`;
   const ligne = (nom, sousTitre, a, valide, menu, f, ferme) => `<li class="adm-client" data-f="${esc(f)}"><div class="adm-ligne">
       <span class="adm-nom"><b>${esc(nom)}</b> <span class="petit${valide ? ' valide' : ''}">${esc(sousTitre)}</span>${ferme ? ' <span class="petit"><i>(pas ouvert)</i></span>' : ''}</span>
       <details class="adm-menu"><summary class="btn" aria-label="Autres actions">⋯</summary><div class="adm-pop">${menu}</div></details></div></li>`;
@@ -749,8 +765,7 @@ async function pageAdmin(onglet) {
     d.querySelectorAll('.adm-pop button').forEach(b => b.addEventListener('click', () => setTimeout(() => { if (b.dataset.lien === undefined) d.open = false; }, 0))); });
   if (!pageAdmin.fermeMenus) { pageAdmin.fermeMenus = true; document.addEventListener('click', e => { if (!e.target.closest('.adm-menu')) document.querySelectorAll('.adm-menu[open]').forEach(x => x.open = false); }); }
   $app.querySelectorAll('[data-o]').forEach(b => b.onclick = () => ouvrirArbre(b.dataset.o, b.dataset.v));
-  $app.querySelectorAll('[data-rl]').forEach(b => b.onclick = () => relecture(arbres.find(a => a.id === b.dataset.rl), true));
-  $app.querySelectorAll('[data-or]').forEach(b => b.onclick = () => orientation(arbres.find(a => a.id === b.dataset.or), true));
+  $app.querySelectorAll('[data-rl]').forEach(b => b.onclick = () => livre(arbres.find(a => a.id === b.dataset.rl), true));
   if (onglet === 'archiviste') ouvrirSuivi(document.getElementById('suivi'), S, arbres, {cleEmail, client: pageAdmin.client}).catch(e => { document.getElementById('suivi').innerHTML = `<p>Impossible de charger le suivi : ${esc(e.message || e)}</p>`; });
   pageAdmin.client = null;
   $app.querySelectorAll('[data-suivi]').forEach(b => b.onclick = () => { pageAdmin.client = b.dataset.suivi; pageAdmin('archiviste'); });
