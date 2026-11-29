@@ -116,6 +116,7 @@ export function creerArbre(racineEl, data, opt = {}) {
     <p class="leg-titre">Les personnes bien documentées</p><ul><li><span class="sw pepite-sw"></span><span>Halo doré : une personne sur qui on en sait davantage (guerre, décoration, presse, justice, voyage, histoire de famille)</span></li></ul>
     <p class="leg-titre">Les traits entre parents et enfants</p>
     <ul>${['acte','piste','hypothese','famille'].map(n => `<li><svg width="44" height="10" aria-hidden="true"><path d="M2 5 H42" stroke="var(--ink-soft)" stroke-width="${LIEN[n].w}" stroke-linecap="round" ${LIEN[n].d ? `stroke-dasharray="${LIEN[n].d}"` : ''}/></svg><span>${LIEN[n].lib}</span></li>`).join('')}</ul></div></div>
+  <label class="flottant carte-pistes" hidden><input type="checkbox" checked> Afficher aussi les pistes <small>(lieux sans acte)</small></label>
   <aside class="fiche" hidden aria-label="Fiche de la personne"></aside>`;
   const vue = racineEl.querySelector('.vue'), scene = racineEl.querySelector('.scene'), svg = scene.querySelector('svg'),
         cartesEl = scene.querySelector('.cartes'), fiche = racineEl.querySelector('.fiche'), fil = racineEl.querySelector('.fil');
@@ -222,6 +223,7 @@ export function creerArbre(racineEl, data, opt = {}) {
   function dessiner() {
     finirDecor(); vusCles = {}; bornes = null; positions = {}; secteurs = []; friseInfo = null; if (typeof majPeriode === 'function' && mode !== 'frise') perEl.hidden = true;
     vue.dataset.mode = mode;
+    { const cp = racineEl.querySelector('.carte-pistes'); if (cp) { cp.hidden = mode !== 'carte'; const x = cp.querySelector('input'); x.checked = pistesCarte; x.onchange = () => { pistesCarte = x.checked; try { localStorage.setItem('vr-carte-pistes', pistesCarte ? '1' : '0'); } catch (er) {} dessiner(); }; } }
     if (mode === 'roue') dessinerRoue(); else if (mode === 'frise') dessinerFrise(); else if (mode === 'carte') dessinerCarte(); else dessinerArbre();
     majFil();
   }
@@ -374,15 +376,26 @@ export function creerArbre(racineEl, data, opt = {}) {
     const d = arr => { let s = ''; for (let i = 0; i < arr.length; i += 2) { const [x, y] = proj([arr[i] / 100, arr[i + 1] / 100]); s += (i ? 'L' : 'M') + x.toFixed(0) + ' ' + y.toFixed(0); } return s + 'Z'; };
     return `<path class="terre" d="${FOND.terre.map(d).join('')}"/>` + raster;
   }
-  function evenementsDe(id) {   // [{lieu, lib, an}]
-    const p = P[id], out = [], f = p.s === 'F' ? 'e' : '';
-    if (p.na && p.na.p) out.push({lieu: p.na.p, lib: `Né${f}`, an: an(p.na)});
-    if (p.ba && p.ba.p) out.push({lieu: p.ba.p, lib: `Baptisé${f}`, an: an(p.ba)});
-    for (const u of unions[id] || []) if (u.mar && u.mar.p) { const z = P[u.h === id ? u.w : u.h]; out.push({lieu: u.mar.p, lib: `Marié${f}` + (z && !z.cache ? ' avec ' + nomComplet(z) : ''), an: an(u.mar)}); }
-    if (p.de && p.de.p) out.push({lieu: p.de.p, lib: `Décédé${f}`, an: an(p.de)});
-    for (const [i] of p.ra || []) { const a = R[i]; if (a && a.lieu && !out.some(o => o.lieu === a.lieu && o.an === String(a.d || '').slice(0, 4) && a.ty && o.lib.toLowerCase().startsWith(String(a.ty).slice(0, 3).toLowerCase()))) out.push({lieu: a.lieu, lib: a.t || a.ty || 'Acte', an: String(a.d || '').slice(0, 4), acte: i}); }
-    return out.filter(o => LIEUX[o.lieu]);
+  // 29/11/2026 (Laurent : « ce serait bien de tomber sur l'acte directement ») : chaque événement porte son niveau de preuve et, quand il
+  // existe, l'acte du registre qui le fonde (même choix que « Voir l'acte » dans la fiche : type, puis année, image d'abord).
+  function acteDe(p, ev, e) {
+    const T = {naissance: ['Naissance', 'Baptême'], 'baptême': ['Baptême', 'Naissance'], 'décès': ['Décès', 'Sépulture'], mariage: ['Mariage']}[ev] || [];
+    const an4 = x => String(x || '').slice(0, 4);
+    const c = (p.ra || []).map(([i]) => i).filter(i => R && R[i] && T.includes(R[i].ty));
+    if (!c.length) return null;
+    return c.find(i => R[i].img && e && e.d && an4(R[i].d) === an4(e.d)) || c.find(i => e && e.d && an4(R[i].d) === an4(e.d)) || c.find(i => R[i].img) || c[0];
   }
+  function evenementsDe(id) {   // [{lieu, lib, an, niv, reg}]
+    const p = P[id], out = [], f = p.s === 'F' ? 'e' : '';
+    if (p.na && p.na.p) out.push({lieu: p.na.p, lib: `Né${f}`, an: an(p.na), niv: p.na.niv, reg: acteDe(p, 'naissance', p.na)});
+    if (p.ba && p.ba.p) out.push({lieu: p.ba.p, lib: `Baptisé${f}`, an: an(p.ba), niv: p.ba.niv, reg: acteDe(p, 'baptême', p.ba)});
+    for (const u of unions[id] || []) if (u.mar && u.mar.p) { const z = P[u.h === id ? u.w : u.h]; out.push({lieu: u.mar.p, lib: `Marié${f}` + (z && !z.cache ? ' avec ' + nomComplet(z) : ''), an: an(u.mar), niv: u.mar.niv, reg: acteDe(p, 'mariage', u.mar)}); }
+    if (p.de && p.de.p) out.push({lieu: p.de.p, lib: `Décédé${f}`, an: an(p.de), niv: p.de.niv, reg: acteDe(p, 'décès', p.de)});
+    for (const [i] of p.ra || []) { const a = R[i]; if (a && a.lieu && !out.some(o => o.lieu === a.lieu && o.an === String(a.d || '').slice(0, 4) && a.ty && o.lib.toLowerCase().startsWith(String(a.ty).slice(0, 3).toLowerCase()))) out.push({lieu: a.lieu, lib: a.t || a.ty || 'Acte', an: String(a.d || '').slice(0, 4), acte: i, niv: a.niv || 'acte', reg: i}); }
+    // 29/11/2026 (Laurent : « par défaut on affiche tout, mais on peut enlever les pistes ») : sans les pistes, seuls les lieux prouvés par un acte
+    return out.filter(o => LIEUX[o.lieu] && (pistesCarte || o.niv === 'acte'));
+  }
+  let pistesCarte = true; try { pistesCarte = localStorage.getItem('vr-carte-pistes') !== '0'; } catch (e) {}
   function dessinerCarte() {
     const Gm = tout ? 14 : 7, liste = [], vu = new Set(), file = [{id: focus, g: 0}];
     while (file.length) {
@@ -424,11 +437,13 @@ export function creerArbre(racineEl, data, opt = {}) {
     const gens = [...L.gens.entries()].sort((a, b) => (+(a[1][0].an) || 9999) - (+(b[1][0].an) || 9999));
     const quals = [...new Set(Object.keys(L.noms).map(qualLieu).filter(Boolean))];
     av.innerHTML = `<div class="acte-carte"><div class="acte-tete"><h2>${esc(L.nom)}${quals.length ? ` <small>(${esc(quals.join(', '))})</small>` : ''}</h2><button class="fermer">Fermer</button></div>
-      <p class="acte-ref">${gens.length} personne${gens.length > 1 ? 's' : ''} avec un acte ici, de la plus ancienne à la plus récente.</p>
+      <p class="acte-ref">${gens.length} personne${gens.length > 1 ? 's' : ''} liée${gens.length > 1 ? 's' : ''} à ce lieu, de la plus ancienne à la plus récente. Cliquez sur un fait pour ouvrir son acte.</p>
       <div class="liens actes lieu-liste">${gens.map(([id, evs]) => { const p = P[id], l = lignee(p);
-        return `<button data-voir="${esc(id)}"><span class="pt" style="background:${l && l !== 'ego' ? `var(--${l})` : 'var(--accent)'}"></span><span><b>${esc(nomComplet(p))}</b><small>${esc(evs.sort((a, b) => (+a.an || 0) - (+b.an || 0)).map(e => [e.lib, e.an].filter(Boolean).join(' ')).join(' · '))}</small></span></button>`; }).join('')}</div></div>`;
+        return `<div class="lieu-pers"><button class="lieu-nom" data-voir="${esc(id)}"><span class="pt" style="background:${l && l !== 'ego' ? `var(--${l})` : 'var(--accent)'}"></span><b>${esc(nomComplet(p))}</b></button><span class="lieu-faits">${evs.sort((a, b) => (+a.an || 0) - (+b.an || 0)).map(e => { const t = esc([e.lib, e.an].filter(Boolean).join(' ')), pv = preuve(e.niv);
+          return e.reg != null && R[e.reg] ? `<button class="btn-lien voir-acte" data-reg="${esc(e.reg)}">${t} : ${R[e.reg].img ? 'voir l’acte' : 'voir le document'}</button>` : `<span class="lieu-sans">${t}${e.niv && e.niv !== 'acte' && pv ? ` <small>(${esc(pv[2].toLowerCase())})</small>` : ''}</span>`; }).join('')}</span></div>`; }).join('')}</div></div>`;
     av.hidden = false; av.querySelector('.fermer').onclick = fermerActe; av.onclick = e => { if (e.target === av) fermerActe(); };
     av.querySelectorAll('[data-voir]').forEach(b => b.onclick = () => { fermerActe(); voir(b.dataset.voir); });
+    av.querySelectorAll('[data-reg]').forEach(b => b.onclick = () => ouvrirRegistre(b.dataset.reg, () => ouvrirLieu(k0)));
     av.querySelector('.fermer').focus();
   }
 

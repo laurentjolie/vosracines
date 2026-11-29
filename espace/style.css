@@ -776,3 +776,10 @@ i.vs-a,path.vs-a{background:#8A3A17;fill:#8A3A17}
 .or-docs{margin-top:14px;padding:12px;border:1px dashed var(--line-strong);border-radius:12px;background:var(--bg)}
 .or-docs .or-grille{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
 .or-docs .or-vign{height:130px;background-size:contain;background-repeat:no-repeat;background-position:center}
+/* 29/11/2026 : carte, filtre des pistes et faits menant à leur acte */
+.carte-pistes{right:12px;top:128px;padding:8px 12px;font-size:14px;display:flex;gap:8px;align-items:center;cursor:pointer}
+.carte-pistes small{color:var(--ink-soft)}
+.lieu-liste .lieu-pers{display:flex;flex-direction:column;gap:2px;padding:8px 12px;border-radius:10px;background:var(--paper-2, rgba(0,0,0,.03));margin-bottom:6px}
+.lieu-liste .lieu-nom{display:flex;align-items:center;gap:8px;background:none;border:0;padding:0;text-align:left;cursor:pointer;font:inherit}
+.lieu-liste .lieu-faits{display:flex;flex-wrap:wrap;gap:4px 14px;padding-left:18px;font-size:14px}
+.lieu-liste .lieu-sans{color:var(--ink-soft)}
