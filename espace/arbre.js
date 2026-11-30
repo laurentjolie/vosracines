@@ -92,7 +92,8 @@ export function creerArbre(racineEl, data, opt = {}) {
   let vusCles = {}, bornes = null, secteurs = [], rafDecor = 0, enCours = [], friseInfo = null;
 
   racineEl.innerHTML = `
-  <div class="vue" tabindex="-1"><div class="scene"><svg></svg><div class="cartes"></div></div></div>
+  <div class="vue" tabindex="-1"><div class="scene"><svg></svg><div class="tuiles" aria-hidden="true"></div><div class="cartes"></div></div></div>
+  <p class="carte-credit" hidden></p>
   <div class="flottant recherche" role="search">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
     <label class="cache-visuel" for="cherche">Rechercher une personne</label>
@@ -178,8 +179,8 @@ export function creerArbre(racineEl, data, opt = {}) {
   function carteHTML(id, x, y, extra = '', geo = {}, cleCarte = id) {
     const p = P[id]; if (!p) return '';
     // 28/11/2026 : géométrie propre à la roue et à la frise (taille, rotation, taille du texte) et clé stable pour l'animation
-    const st = `left:${x}px;top:${y}px` + (geo.w ? `;width:${geo.w.toFixed(1)}px;height:${geo.h.toFixed(1)}px;--fs:${geo.fs}px` : '') + (geo.rot ? `;transform:rotate(${geo.rot.toFixed(2)}deg)` : '');
-    const da = `data-k="${esc(cleCarte)}" data-g="${geo.g || 0}"${geo.rot ? ` data-rot="${geo.rot.toFixed(2)}"` : ''}`;
+    const st = `left:${x}px;top:${y}px` + (geo.w ? `;width:${geo.w.toFixed(1)}px;height:${geo.h.toFixed(1)}px;--fs:${geo.fs}px` : '') + (geo.rot ? `;transform:rotate(${geo.rot.toFixed(2)}deg)` : '') + (geo.css ? ';' + geo.css : '');
+    const da = `data-k="${esc(cleCarte)}" data-g="${geo.g || 0}"${geo.rot ? ` data-rot="${geo.rot.toFixed(2)}"` : ''}${geo.attr ? ' ' + geo.attr : ''}`;
     if (p.cache) return `<div class="carte vivant ${extra}" ${da} style="${st}" title="Personne vivante : seul le prénom est affiché." role="img" aria-label="${esc(p.p)}, personne vivante : seul le prénom est affiché">
       <span class="nom">${esc(p.p)}</span><svg class="cadenas" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>`;
     const l = lignee(p), pv = preuve(p.niv), est = id === ego;
@@ -223,6 +224,7 @@ export function creerArbre(racineEl, data, opt = {}) {
   function dessiner() {
     finirDecor(); vusCles = {}; bornes = null; positions = {}; secteurs = []; friseInfo = null; if (typeof majPeriode === 'function' && mode !== 'frise') perEl.hidden = true;
     vue.dataset.mode = mode;
+    if (mode !== 'carte' && k > 2) k = 1;   // on quitte la carte après un zoom profond : les autres formes ne dépassent pas 2
     { const cp = racineEl.querySelector('.carte-pistes'); if (cp) { cp.hidden = mode !== 'carte'; const x = cp.querySelector('input'); x.checked = pistesCarte; x.onchange = () => { pistesCarte = x.checked; try { localStorage.setItem('vr-carte-pistes', pistesCarte ? '1' : '0'); } catch (er) {} dessiner(); }; } }
     if (mode === 'roue') dessinerRoue(); else if (mode === 'frise') dessinerFrise(); else if (mode === 'carte') dessinerCarte(); else dessinerArbre();
     majFil();
@@ -353,28 +355,167 @@ export function creerArbre(racineEl, data, opt = {}) {
   // mariage, décès) ; chaque lieu se touche et donne la liste des personnes qui y ont un acte (naissance, mariage, décès, acte lu).
   let FOND = null, fondEnCours = false, detailCharge = false;
   function majDetail() {   // la carte détaillée (5000 px) quand la vue d'ensemble (2000 px) serait agrandie
-    if (mode !== 'carte' || detailCharge || (BBF[2] - BBF[0]) * SC * KC * k < 1900) return;
-    detailCharge = true; const im = svg.querySelector('.fond-detail'); if (im) im.setAttribute('href', 'carte/fond-5000.jpg');
+    if (mode !== 'carte' || detailCharge || FW * k < 1900) return;
+    detailCharge = true; const im = svg.querySelector('.fond-detail'); if (im) im.setAttribute('href', 'carte/fond-m-5000.jpg');
   }
   const LIEUX = data.lieux || {};
   const nomLieu = s => { const ps = String(s).split(/,(?![^(]*\))/).map(x => x.trim()); const q = ps.find(x => x.includes('(')) || ps[ps.length - 1]; return q.replace(/\s*\(.*$/, ''); };
   const qualLieu = s => { const m = String(s).match(/\(([^)]*)\)/); return m ? m[1] : ''; };
-  // 28/11/2026 (Laurent) : en fond, la carte au modèle du site et des livres (relief, fleuves, départements), dans la projection
-  // de carte_relief (site-outils/carte_espace.py) : cadre BB, k = cos de la latitude moyenne ; détail chargé quand on zoome.
-  const BBF = [-5.6, 41.2, 10.2, 51.4], KC = Math.cos(rad((BBF[1] + BBF[3]) / 2)), SC = 230;
-  const proj = ([lon, lat]) => [lon * SC * KC, -lat * SC];
+  // 28/11/2026 (Laurent) : en fond, la carte au modèle du site et des livres (relief, fleuves, départements) sur le cadre BBF.
+  // 29/11/2026 (Laurent : « quand on zoome sur la carte, il faut tomber sur une carte un peu plus précise, un peu comme Google Maps ») :
+  // toute la carte passe en Web Mercator, la projection des tuiles. À k = 1 la scène est à l'échelle des tuiles de niveau Z0 ;
+  // chaque niveau de plus double k. L'origine de la scène est posée en France (coin de la tuile 129/90 du niveau 8) pour que
+  // les nombres restent petits même au zoom le plus fort. Le relief est reprojeté une fois pour toutes (outils/fond_mercator.py).
+  const BBF = [-5.6, 41.2, 10.2, 51.4], Z0 = 8, TU = 256, MONDE = TU * 2 ** Z0, OX = 129 * TU, OY = 90 * TU;
+  const mercX = lon => (lon + 180) / 360 * MONDE;
+  const mercY = lat => { const r = rad(Math.max(-85, Math.min(85, lat))); return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * MONDE; };
+  const proj = ([lon, lat]) => [mercX(lon) - OX, mercY(lat) - OY];
+  const [FX, FY] = proj([BBF[0], BBF[3]]), FW = mercX(BBF[2]) - mercX(BBF[0]), FH = mercY(BBF[1]) - mercY(BBF[3]);
+  const KPT = 1.5;            // les points grandissent avec la carte jusqu'à k = KPT, puis gardent leur taille à l'écran
+  const ZMAX = 17;            // zoom le plus fort de la carte (niveau de tuiles) : la rue et ses numéros
+  const ZT = [8.5, 9.5];      // le fond de plan apparaît entre ces deux niveaux (fondu), au-delà de l'échelle d'une région
+  const ZRELIEF = [10, 12];   // le relief (une image, floue de près) s'efface entre ces deux niveaux, sous les tuiles
+  const zVue = () => Z0 + Math.log2(k);
+  // 29/11/2026 : au zoom fort, on ne laisse pas le navigateur agrandir 256 fois une scène dont les points seraient réduits
+  // d'autant (Chrome ne peint plus un élément devenu microscopique dans son repère). Dès k = 2, la scène de la carte change
+  // de base : tout y est posé multiplié par kb (une puissance de deux) et la scène n'est plus agrandie que de k / kb, entre
+  // 1 et 2. Ce qu'on voit ne change pas : écran = place × k + (tx, ty), comme avant. kb vaut 1 hors de la carte et jusqu'à k = 2.
+  let kb = 1;
+  const poserPoint = el => {   // place exacte : la mise en page au pixel entier, le reste (--ex, --ey) par une translation
+    const x = +el.dataset.cx * kb, y = +el.dataset.cy * kb, X = Math.round(x), Y = Math.round(y), d = +el.dataset.d || 0;
+    el.style.left = X - d + 'px'; el.style.top = Y - d + 'px'; el.style.setProperty('--ex', (x - X).toFixed(4) + 'px'); el.style.setProperty('--ey', (y - Y).toFixed(4) + 'px');
+  };
+  const poserTuile = t => { const e = 2 ** (Z0 - t.z); t.el.style.transform = `translate(${(t.x * TU * e - OX) * kb}px,${(t.y * TU * e - OY) * kb}px) scale(${e * kb})`; };
+  function rebaser(n) {
+    kb = n; scene.dataset.kb = n;
+    cartesEl.querySelectorAll('[data-cx]').forEach(poserPoint);
+    const g = svg.querySelector('.carte-fond'); if (g) g.setAttribute('transform', `scale(${kb})`);
+    for (const t of tuiles.values()) poserTuile(t);
+  }
   let lieuxVus = {};
   function chargerFond() {
     if (FOND || fondEnCours) return; fondEnCours = true;
     import('./carte-fond.js').then(m => { FOND = m.FOND; if (mode === 'carte') { const g = svg.querySelector('.carte-fond'); if (g) { g.innerHTML = fondSVG(); g.animate([{opacity: 0}, {opacity: 1}], {duration: 500}); } } }).catch(() => {}).finally(() => { fondEnCours = false; });
   }
   function fondSVG() {
-    const [fx, fy] = proj([BBF[0], BBF[3]]), fw = (BBF[2] - BBF[0]) * SC * KC, fh = (BBF[3] - BBF[1]) * SC;
-    const raster = `<image class="fond-relief" href="carte/fond-2000.jpg" x="${fx.toFixed(1)}" y="${fy.toFixed(1)}" width="${fw.toFixed(1)}" height="${fh.toFixed(1)}" preserveAspectRatio="none"/>`
-      + `<image class="fond-detail" ${detailCharge ? 'href="carte/fond-5000.jpg"' : ''} x="${fx.toFixed(1)}" y="${fy.toFixed(1)}" width="${fw.toFixed(1)}" height="${fh.toFixed(1)}" preserveAspectRatio="none"/>`;
+    const cadre = `x="${FX.toFixed(2)}" y="${FY.toFixed(2)}" width="${FW.toFixed(2)}" height="${FH.toFixed(2)}" preserveAspectRatio="none"`;
+    const raster = `<image class="fond-relief" href="carte/fond-m-2000.jpg" ${cadre}/><image class="fond-detail" ${detailCharge ? 'href="carte/fond-m-5000.jpg"' : ''} ${cadre}/>`;
     if (!FOND) return raster;
-    const d = arr => { let s = ''; for (let i = 0; i < arr.length; i += 2) { const [x, y] = proj([arr[i] / 100, arr[i + 1] / 100]); s += (i ? 'L' : 'M') + x.toFixed(0) + ' ' + y.toFixed(0); } return s + 'Z'; };
+    const d = arr => { let s = ''; for (let i = 0; i < arr.length; i += 2) { const [x, y] = proj([arr[i] / 100, arr[i + 1] / 100]); s += (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1); } return s + 'Z'; };
     return `<path class="terre" d="${FOND.terre.map(d).join('')}"/>` + raster;
+  }
+
+  // ---------- 29/11/2026 : le fond de plan par tuiles, chargées à la demande comme sur une carte en ligne ----------
+  // En France, le Plan IGN de la Géoplateforme (libre, sans clé, licence ouverte Etalab). Là où l'IGN n'a rien (il répond 404
+  // hors de son emprise), la tuile d'OpenStreetMap, pour les lieux de l'étranger : usage léger, seulement ce qui est à l'écran.
+  // Les tuiles sont posées dans la scène, entre le relief et les points : elles suivent donc d'elles-mêmes chaque déplacement,
+  // chaque zoom et chaque passage animé. Seules les tuiles de la vue sont demandées ; le navigateur les garde en cache.
+  const SOURCES = {
+    ign: {zmax: 18, url: (z, x, y) => `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=PM&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}`,
+      credit: '<a href="https://geoservices.ign.fr/" target="_blank" rel="noopener noreferrer">IGN</a>'},
+    osm: {zmax: 19, url: (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
+      credit: '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>'}};
+  const FOND_ETRANGER = opt.fondEtranger !== false;   // mettre fondEtranger: false pour ne jamais appeler OpenStreetMap
+  const tuilesEl = scene.querySelector('.tuiles'), creditEl = racineEl.querySelector('.carte-credit');
+  const tuiles = new Map(), horsIGN = new Set(), vides = new Map();   // tuiles posées ; tuiles que l'IGN n'a pas ; tuiles introuvables (et quand)
+  let zTuiles = null, zVoulu = null, tempoZ = 0, debutZ = 0, rafTuiles = 0, tempoMenage = 0, tempoSortie = 0, creditVu = '';
+  function retirerTuile(c) {
+    const t = tuiles.get(c); if (!t) return;
+    if (t.im) { t.im.onload = t.im.onerror = null; if (t.etat === 'attente') t.im.removeAttribute('src'); }   // annule le téléchargement en cours
+    t.el.remove(); tuiles.delete(c);
+  }
+  function viderTuiles() {
+    clearTimeout(tempoZ); clearTimeout(tempoMenage); clearTimeout(tempoSortie); tempoZ = tempoSortie = 0; cancelAnimationFrame(rafTuiles); rafTuiles = 0;
+    for (const c of [...tuiles.keys()]) retirerTuile(c);
+    zTuiles = zVoulu = null; tuilesEl.classList.remove('sortie'); majCredit();
+  }
+  // Le relief est une image : très agrandie, elle devient floue. Elle s'efface donc sous le fond de plan entre les niveaux
+  // ZRELIEF, mais seulement si des tuiles sont vraiment affichées : sans elles (panne, pas de réseau), le relief reste.
+  function majRelief() {
+    if (mode !== 'carte') return;
+    const zf = zVue(), ok = [...tuiles.values()].some(t => t.etat === 'ok');
+    const of = ok ? Math.max(0, Math.min(1, (ZRELIEF[1] - zf) / (ZRELIEF[1] - ZRELIEF[0]))) : 1;
+    scene.style.setProperty('--of', of.toFixed(3)); svg.querySelector('.carte-fond')?.classList.toggle('sans-relief', !of);
+  }
+  function majCredit() {
+    majRelief();
+    const vus = ['ign', 'osm'].filter(s => [...tuiles.values()].some(t => t.etat === 'ok' && t.src === s));
+    const h = mode === 'carte' && vus.length ? 'Fond de carte : ' + vus.map(s => SOURCES[s].credit).join(' · ') : '';
+    if (h === creditVu) return; creditVu = h; creditEl.innerHTML = h; creditEl.hidden = !h;
+  }
+  function imageTuile(t, c, src) {
+    if (src === 'osm' && (!FOND_ETRANGER || t.z > SOURCES.osm.zmax)) { vides.set(c, Date.now()); retirerTuile(c); return; }
+    const im = new Image(); t.im = im; t.src = src; im.alt = ''; im.decoding = 'async'; im.draggable = false;
+    if (src === 'osm') im.referrerPolicy = 'origin';   // OpenStreetMap demande de savoir quel site affiche ses tuiles (l'origine seule, jamais la page)
+    im.onload = () => {
+      if (tuiles.get(c) !== t) return;
+      t.el.appendChild(im); t.etat = 'ok'; t.tOk = performance.now(); t.el.classList.add('ok'); majCredit();
+      clearTimeout(tempoMenage); tempoMenage = setTimeout(poserTuiles, 320);   // les tuiles de l'ancien niveau partent une fois le fondu fini
+    };
+    im.onerror = () => {
+      if (tuiles.get(c) !== t) return;
+      const perdue = () => { vides.set(c, Date.now()); retirerTuile(c); clearTimeout(tempoMenage); tempoMenage = setTimeout(poserTuiles, 320); };   // on réessaiera dans une minute
+      if (src !== 'ign' || !FOND_ETRANGER) { perdue(); return; }
+      // Hors de son emprise, l'IGN répond 404 (« No data found ») : c'est le seul cas où l'on demande la tuile à OpenStreetMap.
+      // On le vérifie (la réponse est déjà dans le cache du navigateur) : une panne, une coupure du réseau ou un refus passager
+      // de l'IGN ne doivent pas reporter toute la France sur OpenStreetMap.
+      fetch(im.src).then(r => r.status === 404, () => false).then(hors => {
+        if (tuiles.get(c) !== t) return;
+        if (hors) { horsIGN.add(c); imageTuile(t, c, 'osm'); } else perdue();
+      });
+    };
+    im.src = SOURCES[src].url(t.z, t.x, t.y);
+  }
+  function poserTuiles() {
+    if (mode !== 'carte' || zTuiles === null) return;
+    const r = vue.getBoundingClientRect(), z = zTuiles, s = 2 ** (z - Z0), n = 2 ** z, mg = 0.3, t0 = performance.now();
+    const u0 = (-tx / k + OX) * s / TU, u1 = ((r.width - tx) / k + OX) * s / TU, v0 = (-ty / k + OY) * s / TU, v1 = ((r.height - ty) / k + OY) * s / TU;
+    const xa = Math.max(0, Math.floor(u0 - mg)), xb = Math.min(n - 1, Math.floor(u1 + mg)), ya = Math.max(0, Math.floor(v0 - mg)), yb = Math.min(n - 1, Math.floor(v1 + mg));
+    if ((xb - xa + 1) * (yb - ya + 1) > 160) return;   // garde-fou : jamais plus de tuiles qu'un très grand écran n'en montre
+    const voulu = new Set(), neuves = [];
+    for (let x = xa; x <= xb; x++) for (let y = ya; y <= yb; y++) {
+      const c = `${z}/${x}/${y}`; voulu.add(c);
+      if (!tuiles.has(c) && !(vides.get(c) > Date.now() - 60000)) neuves.push([Math.hypot(x + 0.5 - (u0 + u1) / 2, y + 0.5 - (v0 + v1) / 2), x, y, c]);
+    }
+    neuves.sort((a, b) => a[0] - b[0]);   // le centre de la vue d'abord
+    if (zVoulu !== z) neuves.length = 0;   // un changement de niveau est en route : on ne demande plus rien à l'ancien niveau
+    for (const [, x, y, c] of neuves) {
+      const el = document.createElement('div'); el.className = 'tuile';
+      const t = {el, z, x, y, etat: 'attente'}; poserTuile(t); tuiles.set(c, t); tuilesEl.appendChild(el);
+      imageTuile(t, c, horsIGN.has(c) ? 'osm' : 'ign');
+    }
+    // ménage : hors de la vue, on retire ; les tuiles d'un autre niveau restent dessous tant que le niveau voulu n'est pas complet
+    let attente = 0; for (const c of voulu) { const t = tuiles.get(c); if (t && (t.etat === 'attente' || t0 - t.tOk < 300)) attente++; }
+    for (const [c, t] of [...tuiles]) {
+      if (voulu.has(c)) { t.el.style.zIndex = 2; continue; }
+      const f = 2 ** (z - t.z), dehors = (t.x + 1) * f < u0 - mg || t.x * f > u1 + mg || (t.y + 1) * f < v0 - mg || t.y * f > v1 + mg;
+      if (t.z === z || t.etat !== 'ok' || dehors || !attente || Math.abs(t.z - z) > 4) retirerTuile(c); else t.el.style.zIndex = 1;
+    }
+    if (attente) { clearTimeout(tempoMenage); tempoMenage = setTimeout(poserTuiles, 400); }
+    majCredit();
+  }
+  function majTuiles(profond = false) {   // profond : on quitte la carte depuis un zoom fort (pas de fondu, la vue change du tout au tout)
+    const zf = zVue(), dans = mode === 'carte' && Object.keys(lieuxVus).length > 0;
+    const op = dans ? Math.max(0, Math.min(1, (zf - ZT[0]) / (ZT[1] - ZT[0]))) : 0;
+    vue.classList.toggle('carte-pres', dans && zf >= 10.5);
+    if (!op) {
+      if (!tuiles.size) { tuilesEl.style.opacity = '0'; return; }
+      if (dans || profond) { tuilesEl.style.opacity = '0'; viderTuiles(); return; }
+      // on quitte la carte depuis une vue large : le fond de plan s'efface en douceur avec le reste du décor
+      if (!tempoSortie) { tuilesEl.classList.add('sortie'); tuilesEl.style.opacity = '0'; tempoSortie = setTimeout(viderTuiles, 340); }
+      return;
+    }
+    if (tempoSortie) { clearTimeout(tempoSortie); tempoSortie = 0; tuilesEl.classList.remove('sortie'); }
+    tuilesEl.style.opacity = op.toFixed(3);
+    zVoulu = Math.max(3, Math.min(ZMAX, SOURCES.ign.zmax, Math.round(zf + 0.1)));
+    if (zTuiles === null) zTuiles = zVoulu;
+    // changement de niveau : on attend que le zoom se pose (150 ms sans bouger), sans jamais attendre plus de 600 ms pendant un
+    // zoom continu ; les tuiles en place s'étirent en attendant, et les niveaux traversés en route ne sont pas téléchargés
+    if (zVoulu !== zTuiles) {
+      const t = performance.now(); if (!tempoZ) debutZ = t;
+      clearTimeout(tempoZ); tempoZ = setTimeout(() => { tempoZ = 0; if (zVoulu !== null) { zTuiles = zVoulu; poserTuiles(); } }, t - debutZ > 600 ? 0 : 150);
+    } else if (tempoZ) { clearTimeout(tempoZ); tempoZ = 0; }
+    if (!rafTuiles) rafTuiles = requestAnimationFrame(() => { rafTuiles = 0; poserTuiles(); });
   }
   // 29/11/2026 (Laurent : « ce serait bien de tomber sur l'acte directement ») : chaque événement porte son niveau de preuve et, quand il
   // existe, l'acte du registre qui le fonde (même choix que « Voir l'acte » dans la fiche : type, puis année, image d'abord).
@@ -414,19 +555,24 @@ export function creerArbre(racineEl, data, opt = {}) {
     let html = '', pts = [];
     for (const L of Object.values(lieuxVus)) {
       const n = L.gens.size, [cx, cy] = L.c, nom = nomLieu(Object.keys(L.noms).sort((a, b) => a.length - b.length)[0]);
-      L.nom = nom; L.r = Math.max(9, 7 + 4.2 * Math.sqrt(L.dots.length));
+      L.nom = nom; L.r = Math.round(Math.max(9, 7 + 4.2 * Math.sqrt(L.dots.length)));
+      // 29/11/2026 : la place exacte du lieu passe par une transformation (--ex, --ey : le reste au pixel près), jamais par la mise
+      // en page, qui arrondit ; l'écart de chaque personne autour du lieu (--dx, --dy) et la taille des points suivent --kc,
+      // pour qu'au zoom fort le lieu reste un petit groupe de points posé exactement sur sa mairie.
+      // (data-cx, data-cy : la place du lieu dans le repère de base ; poserPoint en tire la place dans la scène, voir kb.)
+      const ou = `data-cx="${cx}" data-cy="${cy}"`;
       L.dots.sort((a, b) => a.g - b.g).forEach((it, i) => {   // les personnes en tournesol autour du lieu
-        const a = i * 2.39996, r = i ? 6.2 * Math.sqrt(i) : 0, x = cx + r * Math.cos(a), y = cy + r * Math.sin(a);
-        html += carteHTML(it.id, x - 6, y - 6, 'c', {g: it.g, w: 12, h: 12, fs: 1}, cle(it.id));
-        if (!positions[it.id]) positions[it.id] = {x: x - 6, y: y - 6, w: 12, h: 12, cx: x, cy: y};
+        const a = i * 2.39996, r = i ? 6.2 * Math.sqrt(i) : 0;
+        html += carteHTML(it.id, 0, 0, 'c', {g: it.g, w: 12, h: 12, fs: 1, css: `--dx:${(r * Math.cos(a)).toFixed(2)}px;--dy:${(r * Math.sin(a)).toFixed(2)}px`, attr: `${ou} data-d="6"`}, cle(it.id));
+        if (!positions[it.id]) positions[it.id] = {x: cx - 6, y: cy - 6, w: 12, h: 12, cx, cy};
       });
-      html += `<button class="lieu-pt${n >= 3 ? ' grand' : ''}" data-lieu="${esc(L.k)}" style="left:${cx}px;top:${cy}px;--r:${L.r.toFixed(1)}px" aria-label="${esc(nom)} : ${n} personne${n > 1 ? 's' : ''}" title="${esc(nom)} (${n})"><span>${esc(nom)}</span></button>`;
+      html += `<button class="lieu-pt${n >= 3 ? ' grand' : ''}" data-lieu="${esc(L.k)}" ${ou} style="--r:${L.r}px" aria-label="${esc(nom)} : ${n} personne${n > 1 ? 's' : ''}" title="${esc(nom)} (${n})"><span>${esc(nom)}</span></button>`;
       pts.push([cx, cy]);
     }
     if (!pts.length) { svg.innerHTML = ''; cartesEl.innerHTML = '<p class="frise-vide">Aucun lieu situé sur la carte pour ces personnes.</p>'; bornes = {x0: -200, x1: 200, y0: -60, y1: 60}; return; }
-    if (sans) html += `<p class="frise-note carte-note" style="left:${Math.min(...pts.map(p => p[0]))}px;top:${Math.max(...pts.map(p => p[1])) + 40}px">${sans} personne${sans > 1 ? 's' : ''} sans lieu connu ${sans > 1 ? 'ne figurent' : 'ne figure'} pas sur la carte.</p>`;
-    svg.innerHTML = `<g class="carte-fond">${fondSVG()}</g>`;
-    cartesEl.innerHTML = html;
+    if (sans) html += `<p class="frise-note carte-note" data-cx="${Math.min(...pts.map(p => p[0]))}" data-cy="${Math.max(...pts.map(p => p[1])) + 40}">${sans} personne${sans > 1 ? 's' : ''} sans lieu connu ${sans > 1 ? 'ne figurent' : 'ne figure'} pas sur la carte.</p>`;
+    svg.innerHTML = `<g class="carte-fond" transform="scale(${kb})">${fondSVG()}</g>`;
+    cartesEl.innerHTML = html; cartesEl.querySelectorAll('[data-cx]').forEach(poserPoint);
     const dedans = pts.filter(([x, y]) => x >= proj([-15, 0])[0] && x <= proj([40, 0])[0] && y >= proj([0, 62])[1] && y <= proj([0, 30])[1]);   // le cadrage ignore les lieux lointains (Antilles, Amérique)
     const xs = (dedans.length ? dedans : pts).map(p => p[0]), ys = (dedans.length ? dedans : pts).map(p => p[1]), m = 90;
     bornes = {x0: Math.min(...xs) - m, x1: Math.max(...xs) + m, y0: Math.min(...ys) - m, y1: Math.max(...ys) + m};
@@ -502,11 +648,16 @@ export function creerArbre(racineEl, data, opt = {}) {
     finirDecor();
   }
   const fsDe = el => getComputedStyle(el).getPropertyValue('--fs').trim() || '16px';
+  // 29/11/2026 : sur la carte, un point est décalé de sa place de mise en page par une translation (voir dessinerCarte) ; les
+  // passages animés partent de la place et de la taille réellement vues et y arrivent. B, BT : la base (mise en page plus
+  // translation) ; e : l'échelle propre du point (--kc) ; w0, h0 : la taille de mise en page ; L, T, w, h, cx, cy : ce qu'on voit.
+  const decal = el => { const s = el.style, kc = +scene.style.getPropertyValue('--kc') || 1, v = n => parseFloat(s.getPropertyValue(n)) || 0; return [v('--ex') + v('--dx') * kc, v('--ey') + v('--dy') * kc, el.classList.contains('c') ? kc : 1]; };
   function releve() {
     const m = {};
     cartesEl.querySelectorAll('[data-k]').forEach(el => {
-      const L = parseFloat(el.style.left) || 0, T = parseFloat(el.style.top) || 0, w = el.offsetWidth, h = el.offsetHeight;
-      m[el.dataset.k] = {el, L, T, w, h, cx: L + w / 2, cy: T + h / 2, rot: +el.dataset.rot || 0, fs: fsDe(el), r: el.classList.contains('r')};
+      const [ox, oy, e] = decal(el), B = (parseFloat(el.style.left) || 0) + ox, BT = (parseFloat(el.style.top) || 0) + oy, w0 = el.offsetWidth, h0 = el.offsetHeight;
+      const w = w0 * e, h = h0 * e, L = B + (w0 - w) / 2, T = BT + (h0 - h) / 2;
+      m[el.dataset.k] = {el, L, T, w, h, cx: L + w / 2, cy: T + h / 2, rot: +el.dataset.rot || 0, fs: fsDe(el), r: el.classList.contains('r'), B, BT, e, w0, h0};
     });
     return m;
   }
@@ -544,12 +695,13 @@ export function creerArbre(racineEl, data, opt = {}) {
   }
   addEventListener('popstate', surRetour);
   function transition(changer) {
-    finirAnims();
-    const ok = !reduit.matches && typeof Element.prototype.animate === 'function' && cartesEl.querySelectorAll('[data-k]').length < 450;
-    const av = ok ? releve() : null, cam0 = {k, tx, ty, t: scene.style.transform}, svg0 = ok ? svg.innerHTML : '';
+    finirAnims(); arreterGlisse();
+    // 29/11/2026 : depuis un zoom fort de la carte (scène rebasée, kb > 1), on change de vue sans vol animé
+    const ok = !reduit.matches && typeof Element.prototype.animate === 'function' && cartesEl.querySelectorAll('[data-k]').length < 450 && kb === 1;
+    const av = ok ? releve() : null, cam0 = {k, tx, ty, t: scene.style.transform, kc: scene.style.getPropertyValue('--kc') || '1'}, svg0 = ok ? svg.innerHTML : '';
     changer();
     pousser();
-    if (av && cartesEl.querySelectorAll('[data-k]').length < 450) animer(av, cam0, svg0);
+    if (av && kb === 1 && cartesEl.querySelectorAll('[data-k]').length < 450) animer(av, cam0, svg0);
   }
   function animer(av, cam0, svg0) {
     const run = a => { enCours.push(a); return a; };
@@ -558,8 +710,8 @@ export function creerArbre(racineEl, data, opt = {}) {
     const cl = {roue: 'r', carte: 'c'}[mode];
     const attente = cl ? els.filter(el => el.classList.contains(cl) && av[el.dataset.k] && !av[el.dataset.k].el.classList.contains(cl)) : [];
     attente.forEach(el => el.classList.replace(cl, cl + '-attente'));
-    const geo = els.map(el => ({el, k: el.dataset.k, id: el.dataset.k.split('~')[0], L: parseFloat(el.style.left) || 0, T: parseFloat(el.style.top) || 0,
-      w: el.offsetWidth, h: el.offsetHeight, rot: +el.dataset.rot || 0, g: +el.dataset.g || 0, fs: fsDe(el)}));
+    const geo = els.map(el => { const [ox, oy] = decal(el); return {el, k: el.dataset.k, id: el.dataset.k.split('~')[0], L: (parseFloat(el.style.left) || 0) + ox, T: (parseFloat(el.style.top) || 0) + oy,
+      w: el.offsetWidth, h: el.offsetHeight, rot: +el.dataset.rot || 0, g: +el.dataset.g || 0, fs: fsDe(el), e: mode === 'carte' ? +scene.style.getPropertyValue('--kc') || 1 : 1}; });
     const neuf = {}; geo.forEach(x => { neuf[x.k] = x; });
     // 28/11/2026 (Laurent) : la personne au centre garde sa place à l'écran pendant que l'arbre se transforme autour d'elle,
     // puis la vue glisse jusqu'au cadrage final (la caméra garde l'échelle de départ pendant la métamorphose).
@@ -574,10 +726,11 @@ export function creerArbre(racineEl, data, opt = {}) {
     for (const x of geo) {
       const o = av[x.k], delai = Math.min(Math.max(x.g, 0), 9) * 34;
       let de;
-      if (o) de = {transform: `translate(${o.cx - (x.L + o.w / 2)}px,${o.cy - (x.T + o.h / 2)}px) rotate(${o.rot}deg)`, width: o.w + 'px', height: o.h + 'px', '--fs': o.fs, opacity: 1};
+      // 29/11/2026 : x.e est l'échelle propre du point sur la carte (1 partout ailleurs) ; la translation animée passe sous cette échelle
+      if (o) de = {transform: `translate(${(o.cx - (x.L + o.w / x.e / 2)) / x.e}px,${(o.cy - (x.T + o.h / x.e / 2)) / x.e}px) rotate(${o.rot}deg)`, width: o.w / x.e + 'px', height: o.h / x.e + 'px', '--fs': o.fs, opacity: 1};
       else {
         const a = ancre(x.id, av), c = a ? [a.cx, a.cy] : [x.L + x.w / 2, x.T + x.h / 2];
-        de = {transform: `translate(${c[0] - (x.L + x.w * 0.2)}px,${c[1] - (x.T + x.h * 0.2)}px) rotate(${a ? a.rot : x.rot}deg)`, width: x.w * 0.4 + 'px', height: x.h * 0.4 + 'px', '--fs': x.fs, opacity: 0};
+        de = {transform: `translate(${(c[0] - (x.L + x.w * 0.2)) / x.e}px,${(c[1] - (x.T + x.h * 0.2)) / x.e}px) rotate(${a ? a.rot : x.rot}deg)`, width: x.w * 0.4 + 'px', height: x.h * 0.4 + 'px', '--fs': x.fs, opacity: 0};
       }
       run(x.el.animate([de, {transform: `translate(0px,0px) rotate(${x.rot}deg)`, width: x.w + 'px', height: x.h + 'px', '--fs': x.fs, opacity: 1}],
         {duration: DUREE, delay: delai, easing: COURBE, fill: 'backwards'}));
@@ -586,10 +739,11 @@ export function creerArbre(racineEl, data, opt = {}) {
     for (const k0 in av) if (!neuf[k0]) {   // les cartes qui quittent la vue rentrent dans leur enfant
       const o = av[k0], el = o.el;
       el.classList.add('fantome'); el.removeAttribute('data-id'); el.removeAttribute('data-k'); el.setAttribute('aria-hidden', 'true'); el.tabIndex = -1;
+      el.style.setProperty('--kc', cam0.kc);   // un point de la carte garde, en s'en allant, la taille qu'il avait à l'écran
       cartesEl.appendChild(el);
       const a = ancre(k0.split('~')[0], neuf), c = a ? [a.L + a.w / 2, a.T + a.h / 2] : [o.cx, o.cy];
-      const fx = el.animate([{transform: `translate(0px,0px) rotate(${o.rot}deg)`, width: o.w + 'px', height: o.h + 'px', opacity: 1},
-        {transform: `translate(${c[0] - (o.L + o.w * 0.2)}px,${c[1] - (o.T + o.h * 0.2)}px) rotate(${a ? a.rot : o.rot}deg)`, width: o.w * 0.4 + 'px', height: o.h * 0.4 + 'px', opacity: 0}],
+      const fx = el.animate([{transform: `translate(0px,0px) rotate(${o.rot}deg)`, width: o.w0 + 'px', height: o.h0 + 'px', opacity: 1},
+        {transform: `translate(${(c[0] - (o.B + o.w0 * 0.2)) / o.e}px,${(c[1] - (o.BT + o.h0 * 0.2)) / o.e}px) rotate(${a ? a.rot : o.rot}deg)`, width: o.w0 * 0.4 + 'px', height: o.h0 * 0.4 + 'px', opacity: 0}],
         {duration: DUREE * 0.75, easing: COURBE, fill: 'forwards'});
       fx.onfinish = () => el.remove(); run(fx);
     }
@@ -650,10 +804,28 @@ export function creerArbre(racineEl, data, opt = {}) {
 
   // ---------- vue (déplacement, zoom) ----------
   function appliquer() {
-    scene.style.transform = `translate(${tx}px,${ty}px) scale(${k})`;
+    if (mode === 'carte' && zVue() >= ZT[0]) { const dpr = devicePixelRatio || 1; tx = Math.round(tx * dpr) / dpr; ty = Math.round(ty * dpr) / dpr; }   // voir kNet
+    const kbN = mode === 'carte' && k >= 2 ? 2 ** Math.floor(Math.log2(k)) : 1, profond = kb !== 1;
+    if (kbN !== kb) rebaser(kbN);
+    scene.style.transform = `translate(${tx}px,${ty}px) scale(${k / kb})`;
     vue.classList.toggle('compact', mode === 'arbre' && k < 0.5);
-    majAxe(); scene.style.setProperty('--ki', String(Math.min(3, 1 / k))); if (typeof majDetail === 'function') majDetail();
+    // 29/11/2026 : sur la carte, au-delà de k = KPT les points, les cercles et les noms des lieux gardent leur taille à l'écran
+    // (--kc compense le zoom), les traits du fond restent fins (--ks) et le relief s'efface sous le fond de plan (--of).
+    const m = mode === 'carte' ? Math.min(k, KPT) : k;
+    majAxe(); scene.style.setProperty('--ki', String(Math.min(3, 1 / m)));
+    scene.style.setProperty('--kc', String(m * kb / k)); scene.style.setProperty('--ks', String(Math.min(1, 1 / k)));
+    majDetail(); majTuiles(profond); majRelief();
     try { localStorage.setItem('vr-vue-' + data.id, JSON.stringify({tx, ty, k, focus})); } catch (e) {}
+  }
+  const kmax = () => (mode === 'carte' ? 2 ** (ZMAX - Z0) : 2);
+  // 29/11/2026 : quand le fond de plan est affiché, le zoom s'accroche à la valeur la plus proche pour laquelle une tuile mesure
+  // un nombre entier de pixels de l'écran (écart de moins de 0,4 %, invisible), et la vue se pose au pixel entier : les tuiles
+  // se touchent alors bord à bord, sans le fin liseré clair qui apparaît sinon entre deux images voisines.
+  function kNet(nk) {
+    if (mode !== 'carte') return nk;
+    const zf = Z0 + Math.log2(nk); if (zf < ZT[0]) return nk;
+    const z = Math.max(zTuiles || 0, Math.min(ZMAX, Math.round(zf + 0.1))), dpr = devicePixelRatio || 1, e = 2 ** (z - Z0);
+    return Math.max(1, Math.round(TU * nk / e * dpr)) * e / (TU * dpr);
   }
   function centrerSur(id, kk = k) {
     const n = positions[id]; if (!n) return;
@@ -680,10 +852,35 @@ export function creerArbre(racineEl, data, opt = {}) {
   }
   function zoomer(f, cx, cy) {
     const r = vue.getBoundingClientRect(); cx = cx ?? r.width / 2; cy = cy ?? r.height / 2;
-    const nk = Math.max(kmin(), Math.min(2, k * f)); tx = cx - (cx - tx) * nk / k; ty = cy - (cy - ty) * nk / k; k = nk; appliquer();
+    const nk = kNet(Math.max(kmin(), Math.min(kmax(), k * f))); tx = cx - (cx - tx) * nk / k; ty = cy - (cy - ty) * nk / k; k = nk; appliquer();
+  }
+  // 29/11/2026 : sur la carte, le zoom va de la France à la rue ; il glisse vers sa cible au lieu de sauter (molette, boutons,
+  // double-clic), autour du point visé. Les coups de molette successifs s'additionnent.
+  let glisse = null;
+  function arreterGlisse() { if (glisse) { cancelAnimationFrame(glisse.raf); glisse = null; } }
+  function zoomDoux(f, cx, cy) {
+    const r = vue.getBoundingClientRect(); cx = cx ?? r.width / 2; cy = cy ?? r.height / 2;
+    const cible = Math.max(kmin(), Math.min(kmax(), (glisse ? glisse.k : k) * f));
+    if (reduit.matches) { arreterGlisse(); zoomer(cible / k, cx, cy); return; }
+    if (glisse) { glisse.k = cible; glisse.cx = cx; glisse.cy = cy; return; }
+    glisse = {k: cible, cx, cy, raf: 0};
+    const pas = () => {
+      if (!glisse) return;
+      const d = Math.log(glisse.k / k), k0 = k; let fini = Math.abs(d) < 0.006;
+      zoomer(fini ? glisse.k / k : Math.exp(d * 0.3), glisse.cx, glisse.cy);
+      if (!fini && k === k0) { zoomer(glisse.k / k, glisse.cx, glisse.cy); fini = true; }   // pas trop petit pour le pas entier de kNet
+      if (fini) glisse = null; else glisse.raf = requestAnimationFrame(pas);
+    };
+    glisse.raf = requestAnimationFrame(pas);
+  }
+  function zoomBouton(sens) {   // + et − : sur la carte, d'un niveau entier à l'autre (les tuiles y sont nettes) ; ailleurs comme avant
+    if (mode !== 'carte') { zoomer(sens > 0 ? 1.25 : 0.8); return; }
+    const z = Z0 + Math.log2(glisse ? glisse.k : k);
+    zoomDoux(2 ** (Math.round(z + sens) - z));
   }
   const pts = new Map(); let depart = null, bouge = false, pince = null;
   vue.addEventListener('pointerdown', e => {
+    arreterGlisse();
     pts.set(e.pointerId, {x: e.clientX, y: e.clientY});
     if (pts.size === 1) { depart = {x: e.clientX, y: e.clientY, tx, ty}; bouge = false; }
     if (pts.size === 2) { const [a, b] = [...pts.values()]; pince = {d: Math.hypot(a.x - b.x, a.y - b.y), k, tx, ty, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2}; }
@@ -692,7 +889,7 @@ export function creerArbre(racineEl, data, opt = {}) {
     if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, {x: e.clientX, y: e.clientY});
     const r = vue.getBoundingClientRect();
     if (pts.size === 2 && pince) {
-      const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y), nk = Math.max(kmin(), Math.min(2, pince.k * d / pince.d));
+      const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y), nk = kNet(Math.max(kmin(), Math.min(kmax(), pince.k * d / pince.d)));
       const cx = pince.cx - r.left, cy = pince.cy - r.top; tx = cx - (cx - pince.tx) * nk / pince.k; ty = cy - (cy - pince.ty) * nk / pince.k; k = nk; bouge = true; appliquer(); return;
     }
     if (!depart) return;
@@ -703,7 +900,13 @@ export function creerArbre(racineEl, data, opt = {}) {
   });
   const fin = e => { pts.delete(e.pointerId); if (pts.size < 2) pince = null; if (!pts.size) { depart = null; vue.classList.remove('glisse'); } };
   vue.addEventListener('pointerup', fin); vue.addEventListener('pointercancel', fin);
-  vue.addEventListener('wheel', e => { e.preventDefault(); const r = vue.getBoundingClientRect(); zoomer(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX - r.left, e.clientY - r.top); }, {passive: false});
+  vue.addEventListener('wheel', e => {
+    e.preventDefault(); const r = vue.getBoundingClientRect();
+    if (mode !== 'carte') { zoomer(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX - r.left, e.clientY - r.top); return; }
+    // carte : zoom proportionnel au geste (un cran de molette vaut environ deux tiers de niveau ; le pavé tactile reste fin)
+    const d = Math.max(-300, Math.min(300, e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 300 : 1)));
+    zoomDoux(2 ** (-d / (e.ctrlKey ? 60 : 150)), e.clientX - r.left, e.clientY - r.top);
+  }, {passive: false});
   vue.addEventListener('click', e => {
     if (bouge) { bouge = false; return; }
     const lp = e.target.closest('[data-lieu]'); if (lp) { ouvrirLieu(lp.dataset.lieu); return; }
@@ -712,10 +915,14 @@ export function creerArbre(racineEl, data, opt = {}) {
     if (pl) { const id = pl.dataset.plus; const n = positions[id]; transition(() => { ouverts[id] = (n ? n.g : 0) + PLUS; dessiner(); centrerSur(id); }); return; }
     const c = e.target.closest('.carte[data-id]'); if (c) ouvrirFiche(c.dataset.id);
   });
-  vue.addEventListener('dblclick', e => { const c = e.target.closest('.carte[data-id]'); if (c) recentrer(c.dataset.id); });
+  vue.addEventListener('dblclick', e => {
+    const c = e.target.closest('.carte[data-id]'); if (c) { recentrer(c.dataset.id); return; }
+    // 29/11/2026 : sur la carte, un double-clic sur le fond rapproche d'un niveau, comme sur une carte en ligne
+    if (mode === 'carte' && !e.target.closest('[data-lieu]')) { const r = vue.getBoundingClientRect(); zoomDoux(2, e.clientX - r.left, e.clientY - r.top); }
+  });
   racineEl.querySelector('.zoom').addEventListener('click', e => {
     const a = e.target.closest('button')?.dataset.a;
-    if (a === 'plus') zoomer(1.25); if (a === 'moins') zoomer(0.8);
+    if (a === 'plus') zoomBouton(1); if (a === 'moins') zoomBouton(-1);
     if (a === 'moi') transition(() => { focus = ego; ouverts = {}; dessiner(); premiereVue(); });
   });
   racineEl.querySelector('.ensemble').addEventListener('click', e => {
@@ -737,7 +944,7 @@ export function creerArbre(racineEl, data, opt = {}) {
   addEventListener('keydown', e => {
     if (e.target.matches('input')) { if (e.key === 'Escape') e.target.blur(); return; }
     if (e.key === 'Escape') fermerFiche();
-    if (e.key === '+' || e.key === '=') zoomer(1.25); if (e.key === '-') zoomer(0.8);
+    if (e.key === '+' || e.key === '=') zoomBouton(1); if (e.key === '-') zoomBouton(-1);
     if (e.key === '/') { e.preventDefault(); racineEl.querySelector('#cherche').focus(); }
     if (e.key === 'm' || e.key === 'M') transition(() => { focus = ego; dessiner(); centrerSur(ego); });
     const pas = {ArrowLeft: [80, 0], ArrowRight: [-80, 0], ArrowUp: [0, 80], ArrowDown: [0, -80]}[e.key];
@@ -1011,6 +1218,6 @@ export function creerArbre(racineEl, data, opt = {}) {
     racineEl.appendChild(b); const off = () => { b.remove(); try { localStorage.setItem('vr-bulle', '1'); } catch (e) {} vue.removeEventListener('pointerdown', off); };
     vue.addEventListener('pointerdown', off); setTimeout(off, 9000);
   }
-  addEventListener('resize', () => dessiner());
-  return {recentrer, voir, detruire: () => { racineEl.innerHTML = ''; }};
+  addEventListener('resize', () => { dessiner(); if (mode === 'carte' && racineEl.isConnected) majTuiles(); });
+  return {recentrer, voir, detruire: () => { arreterGlisse(); viderTuiles(); racineEl.innerHTML = ''; }};
 }

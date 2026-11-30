@@ -1,11 +1,16 @@
 // Service worker de l'espace Vos Racines : réseau d'abord, cache en secours (rend l'espace installable).
-const CACHE = 'vr-espace-v21';
+const CACHE = 'vr-espace-v22';
+// 29/11/2026 : les tuiles du fond de carte (IGN, OpenStreetMap) ne passent jamais par ce service worker : il ne les intercepte
+// pas (donc ne les bloque pas) et ne les range pas dans son cache, qui ne se vide jamais de lui-même. Le navigateur les garde
+// dans son propre cache, pour la durée que fixe le serveur de tuiles (21 jours pour l'IGN) et dans la limite de sa place.
+const TUILES = /(^|\.)geopf\.fr$|(^|\.)openstreetmap\.org$/;
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())
 ));
 self.addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url);
+  if (TUILES.test(u.hostname)) return;   // tuiles : le navigateur s'en charge seul (réseau et cache HTTP ordinaires)
   if (r.method !== 'GET' || u.origin !== location.origin || !u.pathname.startsWith('/espace/')) return;
   if (/apiKey=|oobCode=/.test(u.search)) return;
   // 18/11/2026 : toujours revalider auprès du serveur (sinon le cache HTTP de 10 min garde l'ancienne version de l'espace)

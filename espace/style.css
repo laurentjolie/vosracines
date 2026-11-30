@@ -707,8 +707,25 @@ i.vs-a,path.vs-a{background:#8A3A17;fill:#8A3A17}
 .lieu-pt:hover{border-color:var(--accent);background:rgba(255,252,245,.5)}
 .lieu-pt span{position:absolute;left:50%;top:100%;transform:translateX(-50%);margin-top:2px;white-space:nowrap;font:600 calc(12px * var(--ki,1)) var(--f-ui);color:var(--ink);text-shadow:0 0 3px var(--bg),0 0 3px var(--bg),0 0 2px var(--bg);display:none;pointer-events:none}
 .lieu-pt.grand span,.lieu-pt:hover span{display:block}
-.carte-fond .terre{fill:var(--bg-2);stroke:var(--line);stroke-width:1}
-.carte-fond .france{fill:var(--paper);stroke:var(--line-strong);stroke-width:1.4}
+.carte-fond .terre{fill:var(--bg-2);stroke:var(--line);stroke-width:calc(1px * var(--ks,1))}
+/* 29/11/2026 : carte précise quand on zoome. Les points et les cercles des lieux sont posés par une translation exacte
+   (--ex, --ey) et gardent leur taille à l'écran au zoom fort (--kc) ; les personnes restent groupées autour du lieu (--dx, --dy). */
+.carte.c,.carte.c-attente{translate:calc(var(--ex,0px) + var(--dx,0px) * var(--kc,1)) calc(var(--ey,0px) + var(--dy,0px) * var(--kc,1));scale:var(--kc,1)}
+.lieu-pt{translate:var(--ex,0px) var(--ey,0px);scale:var(--kc,1)}
+.carte-note{transform-origin:0 0;scale:var(--kc,1)}
+.carte-fond image{opacity:var(--of,1);transition:opacity .3s,visibility 0s}
+.carte-fond.sans-relief image{visibility:hidden;transition:opacity .3s,visibility 0s .3s}
+/* le fond de plan : des tuiles de 256 px posées dans la scène, teintées au papier de Vos Racines (blanc devient crème) */
+.tuiles{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;opacity:0;z-index:0;isolation:isolate}   /* z-index et isolation : les tuiles restent toujours sous les points */
+.tuiles.sortie{transition:opacity .3s ease-out}
+.tuile{position:absolute;left:0;top:0;width:256px;height:256px;transform-origin:0 0;background:#F1E9D5;isolation:isolate;opacity:0;transition:opacity .25s ease-out;overflow:hidden}
+.tuile.ok{opacity:1}
+.tuile img{display:block;width:256px;height:256px;mix-blend-mode:multiply;user-select:none;-webkit-user-drag:none}
+.vue.carte-pres .lieu-pt span{display:block}
+.vue.carte-pres .lieu-pt{border-color:rgba(90,58,34,.75);box-shadow:0 0 0 1.5px rgba(255,252,245,.8)}
+.carte-credit{position:fixed;left:50%;bottom:0;transform:translateX(-50%);z-index:14;margin:0;padding:1px 8px;border-radius:6px 6px 0 0;background:rgba(251,246,236,.86);color:var(--ink-soft);font:11px/14px var(--f-ui);white-space:nowrap}
+.carte-credit a{color:inherit}
+@media print{.carte-credit{position:absolute}.tuile,.tuile img{-webkit-print-color-adjust:exact;print-color-adjust:exact}}.carte-fond .france{fill:var(--paper);stroke:var(--line-strong);stroke-width:1.4}
 .carte-fond .deps{fill:none;stroke:var(--line);stroke-width:.8;stroke-dasharray:3 3}
 .lieu-liste .pt{width:12px;height:12px;border-radius:50%;flex:none;margin-top:4px}
 .lieu-liste button{display:flex;gap:10px;align-items:flex-start}
@@ -779,6 +796,8 @@ i.vs-a,path.vs-a{background:#8A3A17;fill:#8A3A17}
 /* 29/11/2026 : carte, filtre des pistes et faits menant à leur acte */
 .carte-pistes{right:12px;top:128px;padding:8px 12px;font-size:14px;display:flex;gap:8px;align-items:center;cursor:pointer}
 .carte-pistes small{color:var(--ink-soft)}
+/* 29/11/2026 : sur téléphone, cette case recouvrait les boutons Roue, Frise et Carte : elle passe en bas, au-dessus de la légende */
+@media (max-width:719px){.carte-pistes{top:auto;right:auto;left:12px;bottom:68px;z-index:14;max-width:calc(100vw - 108px);padding:6px 10px;font-size:13px}}
 .lieu-liste .lieu-pers{display:flex;flex-direction:column;gap:2px;padding:8px 12px;border-radius:10px;background:var(--paper-2, rgba(0,0,0,.03));margin-bottom:6px}
 .lieu-liste .lieu-nom{display:flex;align-items:center;gap:8px;background:none;border:0;padding:0;text-align:left;cursor:pointer;font:inherit}
 .lieu-liste .lieu-faits{display:flex;flex-wrap:wrap;gap:4px 14px;padding-left:18px;font-size:14px}
