@@ -27,8 +27,8 @@ const pluriel = (n, un, plusieurs) => n > 1 ? `${n} ${plusieurs}` : `${n} ${un}`
 // opt.livre : vrai quand les blocs sont posés dans le livre (les textes d'aide renvoient alors aux pages).
 export async function chargerChoix(meta, S, U, opt = {}) {
   const [prop, choix0, depots0] = await Promise.all([S.proposition(meta.id).catch(() => null), S.choix(meta.id, U.email).catch(() => null), S.mesDepots(meta.id, U.email).catch(() => [])]);
-  const P = {themes: [], couvertures: [], quatriemes: [], images: [], titres: [], documents: [], ...(prop || {})};
-  for (const k of ['themes', 'couvertures', 'quatriemes', 'images', 'titres', 'documents']) if (!Array.isArray(P[k])) P[k] = [];
+  const P = {themes: [], couvertures: [], quatriemes: [], images: [], titres: [], documents: [], photos: [], ...(prop || {})};
+  for (const k of ['themes', 'couvertures', 'quatriemes', 'images', 'titres', 'documents', 'photos']) if (!Array.isArray(P[k])) P[k] = [];
   const choix = {couverture_note: '', quatrieme_note: '', titre: '', theme: '', couverture: '', quatrieme: '', images: [], ambiance: '', creuser: '', mot: '', usage_prive: false, couverture_doc: '', quatrieme_doc: '', ...(choix0 || {})};
   if (!Array.isArray(choix.images)) choix.images = [];
   for (const k of ['titre', 'theme', 'couverture', 'quatrieme', 'mot', 'creuser', 'ambiance', 'couverture_note', 'quatrieme_note', 'couverture_doc', 'quatrieme_doc']) if (typeof choix[k] !== 'string') choix[k] = '';
@@ -43,7 +43,10 @@ export async function chargerChoix(meta, S, U, opt = {}) {
     if (t.startsWith('libre:')) { const x = t.slice(6).trim(); return x ? {titre: x, sous_titre: null, libre: true} : null; }
     const p = P.titres.find(x => x.id === t); return p ? {titre: p.titre, sous_titre: p.sous_titre || '', libre: false, id: p.id} : null;
   };
-  const docDe = groupe => { const idDoc = groupe === 'couverture' ? 'document' : 'q-document'; if (choix[groupe] !== idDoc || !P.documents.length) return null; return P.documents.find(d => d.id === choix[groupe + '_doc']) || P.documents[0]; };
+  const docDe = groupe => { const idDoc = groupe === 'couverture' ? 'document' : 'q-document', idAutre = groupe === 'couverture' ? 'autre' : 'q-autre', v = choix[groupe + '_doc'] || '';
+    // 30/11/2026 : une image du livre choisie dans la fenêtre « Choisir dans le livre » (carte « Autre chose »)
+    if (choix[groupe] === idAutre && v.startsWith('img:')) return {id: v, titre: v.split(' | ').slice(1).join(' | ') || 'une image du livre'};
+    if (choix[groupe] !== idDoc || !P.documents.length) return null; return P.documents.find(d => d.id === v) || P.documents[0]; };
   const nomOption = (liste, id) => { const x = liste.find(y => y.id === id); return x ? (x.nom || x.titre || '') : ''; };
   C.repondu = nom => nom === 'titre' ? !!C.titreChoisi() : nom === 'theme' ? !!nomOption(P.themes, choix.theme) : nom === 'couverture' ? !!nomOption(P.couvertures, choix.couverture)
     : nom === 'quatrieme' ? !!nomOption(P.quatriemes, choix.quatrieme) : nom === 'mot' ? !!choix.mot.trim() : nom === 'images' ? choix.images.length > 0
@@ -64,6 +67,7 @@ export async function chargerChoix(meta, S, U, opt = {}) {
     return `<label class="or-carte autre ${sel ? 'choisie' : ''}"><input type="radio" name="${groupe}" value="${esc(x.id)}" ${sel ? 'checked' : ''}>
       <span class="or-nom"><b>${esc(x.titre)}</b><small>${esc(x.desc || '')}</small>
       <textarea data-champ="${champ}" rows="3" maxlength="1900" aria-label="Votre idée pour ${groupe === 'couverture' ? 'la couverture' : 'la quatrième de couverture'}" placeholder="Votre idée…">${esc(choix[champ] || '')}</textarea>
+      ${P.documents.length || P.photos.length || P.images.length ? `<button type="button" class="btn btn-1" data-choisir="${groupe}">Choisir une image ou un document du livre</button>${sel && docDe(groupe) ? `<small class="or-pris">Choisi : ${esc(docDe(groupe).titre)}</small>` : ''}` : ''}
       <button type="button" class="btn" data-deposer="${groupe}">${d.length ? 'Envoyer un autre document' : 'Envoyer un document'}</button>${d.length ? `<small>Reçu : ${esc(d[d.length - 1].nom)}</small>` : ''}</span></label>`; };
   const carteChoix = (groupe, x, sel) => x.autre ? carteAutre(groupe, x, sel) : `<label class="or-carte ${sel ? 'choisie' : ''}"><input type="radio" name="${groupe}" value="${esc(x.id)}" ${sel ? 'checked' : ''}>
     <span class="or-vign" data-img="${esc(x.img || (x.apercus || [])[0] || '')}"></span>${x.reco ? RECO : ''}<span class="or-nom"><b>${esc(x.nom || x.titre)}</b>${x.desc ? `<small>${esc(x.desc)}</small>` : ''}</span></label>`;
@@ -74,6 +78,25 @@ export async function chargerChoix(meta, S, U, opt = {}) {
     if (!docs.length || choix[groupe] !== idDoc) return '';
     const sel = choix[champ] && docs.some(d => d.id === choix[champ]) ? choix[champ] : docs[0].id;
     return `<div class="or-docs"><p class="aide" id="aide-${champ}"><b>Quel document ?</b> Les actes reproduits dans le livre.</p><div class="or-grille" role="radiogroup" aria-labelledby="aide-${champ}">${docs.map(d => `<label class="or-carte ${d.id === sel ? 'choisie' : ''}"><input type="radio" name="${champ}" value="${esc(d.id)}" ${d.id === sel ? 'checked' : ''}><span class="or-vign" data-img="${esc(d.img)}"></span><span class="or-nom"><b>${esc(d.titre)}</b></span></label>`).join('')}</div></div>`;
+  };
+  // 30/11/2026 (Laurent : « une liste de documents ou d'images parmi lesquels on pourrait choisir, une petite fenêtre qui apparaît
+  // quand on choisit autre chose que l'image proposée ») : documents authentiques, photos du livre et images repérées, en vignettes.
+  const fenetre = document.createElement('dialog'); fenetre.className = 'or-fenetre'; document.body.appendChild(fenetre);
+  const ouvrirChoix = groupe => {
+    if (fenetre.open) return;
+    const sec = (titre, liste, type) => liste.length ? `<h3>${titre}</h3><div class="or-fen-grille">${liste.map(x => `<button type="button" class="or-fen-item" data-type="${type}" data-id="${esc(x.id)}" data-titre="${esc(x.titre || '')}">
+      ${type === 'web' ? (x.apercu ? `<img src="${esc(x.apercu)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="or-vign vide"></span>') : `<span class="or-vign" data-img="${esc(x.img || '')}"></span>`}<span>${esc(x.titre || '')}</span></button>`).join('')}</div>` : '';
+    fenetre.innerHTML = `<div class="or-fen-tete"><h2>${groupe === 'couverture' ? 'Pour la couverture' : 'Pour la quatrième de couverture'}</h2><button type="button" class="or-fen-x" aria-label="Fermer">×</button></div>
+      <p class="aide">Touchez l’image ou le document que vous voulez ; nous le mettrons en valeur ${groupe === 'couverture' ? 'sur la couverture' : 'au dos du livre'}.</p>
+      <div class="or-fen-corps">${sec('Les documents authentiques du livre', P.documents, 'doc')}${sec('Les photos et illustrations du livre', P.photos, 'photo')}${sec('Les images repérées pour votre livre', P.images.filter(x => x.apercu), 'web')}</div>`;
+    habiller(fenetre);
+    fenetre.querySelector('.or-fen-x').onclick = () => fenetre.close();
+    fenetre.onclick = e => { if (e.target === fenetre) { fenetre.close(); return; }
+      const b = e.target.closest('.or-fen-item'); if (!b) return;
+      if (b.dataset.type === 'doc') { choix[groupe] = groupe === 'couverture' ? 'document' : 'q-document'; choix[groupe + '_doc'] = b.dataset.id; }
+      else { choix[groupe] = groupe === 'couverture' ? 'autre' : 'q-autre'; choix[groupe + '_doc'] = ('img:' + (b.dataset.type === 'web' ? 'web:' : '') + b.dataset.id + ' | ' + b.dataset.titre).slice(0, 290); }
+      fenetre.close(); C.redessiner(groupe); prevenir(groupe); C.sauver(groupe).catch(() => {}); };
+    if (fenetre.showModal) fenetre.showModal(); else fenetre.setAttribute('open', '');
   };
   const nombre = n => ['', 'Un habillage', 'Deux habillages', 'Trois habillages', 'Quatre habillages', 'Cinq habillages'][n] || n + ' habillages';
   const corps = nom => {
@@ -124,8 +147,8 @@ export async function chargerChoix(meta, S, U, opt = {}) {
       images: choix.images.slice(0, 59), ambiance: (choix.ambiance || '').slice(0, 7900), mot: (choix.mot || '').slice(0, 3900), creuser: (choix.creuser || '').slice(0, 7900), usage_prive: !!choix.usage_prive};
     // le document authentique : les deux champs ne partent que s'ils servent (leur règle Firestore se déploie avant le code)
     const dc = docDe('couverture'), dq = docDe('quatrieme');
-    if (dc) x.couverture_doc = String(dc.id).slice(0, 200);
-    if (dq) x.quatrieme_doc = String(dq.id).slice(0, 200);
+    if (dc) x.couverture_doc = String(dc.id).slice(0, 290);
+    if (dq) x.quatrieme_doc = String(dq.id).slice(0, 290);
     if ('annexe_conjoint' in choix) x.annexe_conjoint = choix.annexe_conjoint;
     return x;
   };
@@ -188,6 +211,7 @@ export async function chargerChoix(meta, S, U, opt = {}) {
         else if (n === 'couverture_doc' || n === 'quatrieme_doc') { choix[n] = t.value; cocher(n); }
         else if (n === 'couverture' || n === 'quatrieme') {
           const avant = !!docDe(n); choix[n] = t.value;
+          if ((t.value === 'autre' || t.value === 'q-autre') && (P.documents.length || P.photos.length || P.images.length) && !(choix[n + '_doc'] || '').startsWith('img:')) setTimeout(() => ouvrirChoix(n), 50);   // 30/11 : la fenêtre s'ouvre au choix d'« Autre chose »
           if (avant || docDe(n)) { C.redessiner(n); const r = el.querySelector(`input[name="${n}"]:checked`); if (r) r.focus({preventScroll: true}); } else cocher(n);   // montrer ou cacher le choix du document
         } else if (n in choix) { choix[n] = t.value; cocher(n); } else return;
         majValeur(nom); prevenir(n); C.sauver(nom).catch(() => {});
@@ -204,6 +228,7 @@ export async function chargerChoix(meta, S, U, opt = {}) {
       const t = e.target, nom = blocDe(t); if (!nom) return;
       // « Autre chose » : écrire son idée ou envoyer un document choisit la carte
       const autre = t.closest('.or-carte.autre'); if (autre && t.matches('textarea, button')) { const r = autre.querySelector('input[type=radio]'); if (r && !r.checked) { r.checked = true; choix[r.name] = r.value; cocher(r.name); majValeur(nom); C.sauver(nom).catch(() => {}); } }
+      const ch = t.closest('[data-choisir]'); if (ch) { e.preventDefault(); ouvrirChoix(ch.dataset.choisir); return; }
       const dep = t.closest('[data-deposer]');
       if (dep) { e.preventDefault(); usageDepot = dep.dataset.deposer; fic.multiple = usageDepot === 'document'; fic.accept = usageDepot === 'document' ? 'image/*,.heic,.heif,application/pdf' : 'image/*,.heic,.heif'; fic.click(); return; }
       const sup = t.closest('[data-suppr-depot]');
