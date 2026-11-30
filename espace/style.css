@@ -243,6 +243,13 @@ table.liste td:nth-child(4){white-space:nowrap}
 .pep-bloc h3{color:#7A5410}
 .pep-bloc p{font-size:15px;line-height:1.5;margin:6px 0}
 .pep-r span{display:inline-block;background:#FFFCF5;border:1px solid #E3A93F;border-radius:12px;padding:2px 10px;margin:0 6px 6px 0;font-size:14px;font-weight:600}
+/* 30/11/2026 : étiquettes cliquables, avec l'extrait de la source */
+.pep-intro{font-size:14.5px !important;color:#5B4A3A;margin:2px 0 8px !important}
+.pep-et{display:inline-flex;align-items:center;gap:4px;min-height:36px;background:#FFFCF5;border:1px solid #E3A93F;border-radius:18px;padding:4px 12px;margin:0 6px 6px 0;font:600 14px var(--f-ui);color:#7A5410;cursor:pointer}
+.pep-et:hover,.pep-et:focus-visible,.pep-et.ouverte{background:#F7E2B0;outline:none}
+.pep-et.ouverte span{display:inline-block;transform:rotate(180deg)}
+.pep-src{background:#FFFCF5;border-left:3px solid #E3A93F;border-radius:6px;padding:6px 12px;margin:4px 0 10px}
+.pep-src p{font-size:14.5px !important;font-style:italic}.pep-src a{font-style:normal}
 .compact .carte .etoile{transform:scale(1.4)}
 @media (max-width:719px){.ensemble{flex-wrap:wrap;justify-content:flex-end;max-width:calc(100vw - 24px)}.ensemble button{min-height:44px;font-size:14px;padding:0 10px}}
 .vue.tres-loin .carte .nom{font-size:22px}
