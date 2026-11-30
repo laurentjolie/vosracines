@@ -86,6 +86,10 @@ async function sourceFirebase() {
       return fb.setDoc(fb.doc(db, 'arbres', id, 'lectures', U.email), x, {merge: true}).catch(e => console.warn('lecture', e)); },
     lectures: async (depuis, ids) => (await Promise.all(ids.map(async id => (await fb.getDocs(fb.collection(db, 'arbres', id, 'lectures'))).docs.map(d => { const x = d.data(); return {...x, arbre: id, derniere: x.derniere && x.derniere.toDate ? x.derniere.toDate().toISOString() : ''}; }).filter(x => x.derniere >= depuis.toISOString())))).flat(),
     finirPremierJet: (id, version) => fb.setDoc(fb.doc(db, 'arbres', id, 'validation', 'premier_jet_' + version), {par: U.email, quand: fb.serverTimestamp(), version}),
+    // 29/11/2026 (Laurent : l'étape « remarques en attente » n'était pas claire) : au bon à tirer, « J'ai fini : corrigez le livre »
+    // (validation/fin_V2) ; HQ lance alors la correction sans attendre le calme.
+    finiRelecture: async (id, version) => { const d = await fb.getDoc(fb.doc(db, 'arbres', id, 'validation', 'fin_' + version)); if (!d.exists()) return null; const x = d.data(); return {...x, quand: x.quand && x.quand.toDate ? x.quand.toDate().toISOString() : x.quand}; },
+    finirRelecture: (id, version) => fb.setDoc(fb.doc(db, 'arbres', id, 'validation', 'fin_' + version), {par: U.email, quand: fb.serverTimestamp(), version}),
     // 10/11/2026 (Laurent : une seule réouverture sans son accord) : on note la réouverture, puis on retire la validation
     reouvert: async id => (await fb.getDoc(fb.doc(db, 'arbres', id, 'validation', 'reouverture'))).exists(),
     devalider: async id => {
@@ -193,6 +197,8 @@ async function sourceDev() {   // données locales pour essayer l'interface sans
     lu: async () => {}, lectures: async () => [],
     finiPremierJet: async (id, version) => devValidation[id + ':pj:' + version] || null,
     finirPremierJet: async (id, version) => { devValidation[id + ':pj:' + version] = {par: user.email, quand: new Date().toISOString(), version}; devGarder(); },
+    finiRelecture: async (id, version) => devValidation[id + ':fin:' + version] || null,
+    finirRelecture: async (id, version) => { devValidation[id + ':fin:' + version] = {par: user.email, quand: new Date().toISOString(), version}; devGarder(); },
     valider: async (id, version) => { devValidation[id] = {par: user.email, quand: new Date().toISOString(), version}; devGarder(); },
     reouvert: async id => !!(devValidation[id + ':r']),
     devalider: async id => { devValidation[id + ':r'] = true; delete devValidation[id]; devGarder(); },
