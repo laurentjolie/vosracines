@@ -9,6 +9,14 @@ import {ouvrirSuivi} from './suivi.js';
 const $app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const params = new URLSearchParams(location.search);
+// 01/12/2026 (go de Laurent) : commander des exemplaires reliés une fois le bon à tirer validé. Paiement sur Stripe (39 € l'unité,
+// livraison en France comprise, une adresse par commande) ; HQ (tools/archiviste/exemplaires.py) relève le paiement, lance l'impression
+// et écrit le suivi dans arbres/<id>.exemplaires (ville seulement).
+const LIEN_EXEMPLAIRES = 'https://buy.stripe.com/fZueVegCLf0a8RG1UFgYU01';
+const blocExemplaires = m => { const E = m.exemplaires || [];
+  return `<div class="exemplaires"><p><b>Exemplaires reliés</b> : 39 € l’exemplaire, livraison en France comprise, en deux à trois semaines. Une commande par adresse : pour envoyer le livre à plusieurs proches, passez une commande pour chacun.</p>
+    <button class="btn btn-1" data-exemplaires="${esc(m.id)}">Commander des exemplaires</button>
+    ${E.length ? `<ul class="ex-liste">${E.map(e => `<li>${esc(dateFr(e.quand))} : ${e.quantite} exemplaire${e.quantite > 1 ? 's' : ''} pour ${esc(e.ville || '?')}, ${esc(e.statut)}${(e.suivi || []).map(u => ` · <a href="${esc(u)}" target="_blank" rel="noopener">suivre le colis</a>`).join('')}</li>`).join('')}</ul>` : ''}</div>`; };
 const DEV = params.get('dev');   // ?dev=client ou ?dev=admin : données locales (./dev/arbres), sans Firebase
 const LOGO = `<a class="logo" href="./"><img src="../img/sceau-simple.svg?v=paul" alt=""><span>Vos Racines</span></a>`;
 const INSTALLEE = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
@@ -455,11 +463,13 @@ async function accueil() {
   marquer({p: 'accueil'});
   document.title = 'Vos livres · Vos Racines';
   $app.innerHTML = barre() + `<main class="page"><h1>Vos livres</h1>
+    ${params.get('exemplaires') === 'merci' ? '<p class="etat-livre valide">Merci, votre commande d’exemplaires est bien reçue. Vous recevez une confirmation par e-mail, puis le lien de suivi dès l’expédition.</p>' : ''}
     ${metas.length ? `<div class="grille">${metas.map(m => `<article class="livre"><h2>${esc(m.titre)}</h2><p class="st">${esc(m.sous_titre || '')}</p>
       <div class="chiffres"><div><b>${m.n_ancetres || 0}</b><span>ancêtres</span></div><div><b>${m.n_personnes || 0}</b><span>personnes</span></div><div><b>${m.generations || 0}</b><span>générations</span></div></div>
       <div class="rangee"><button class="btn btn-1" data-o="${esc(m.id)}">Ouvrir l’arbre</button>${!vuComme ? `<button class="btn" data-partager="${esc(m.id)}">Partager l’arbre</button>` : ''}${accesLivre(m) ? `<button class="btn btn-2" data-livre="${esc(m.id)}">${ICONE_LIVRE}${libLivre(m)}</button>` : ''}${pdfPret(m) ? `<button class="btn btn-1" data-pdf="${esc(m.id)}">Télécharger le livre (PDF)</button>` : ''}</div>
       ${accesLivre(m) && ouEnEst(m) ? `<p class="etat-livre">${esc(ouEnEst(m))}</p>` : ''}
       ${m.validation ? `<p class="maj">Validé pour l’impression le ${esc(dateFr(m.validation.quand))}.</p>` : ''}
+      ${pdfPret(m) && !vuComme ? blocExemplaires(m) : ''}
       <p class="maj">Mis à jour le ${esc(dateFr(m.maj))}</p></article>`).join('')}</div>`
     : c.inscription ? `<p><b>Votre inscription est confirmée.</b> Notre archiviste vous écrit par e-mail pour rassembler ce que vous savez de la famille. Votre arbre généalogique apparaîtra ici dès qu’il comptera une dizaine d’ancêtres.</p><p>Une question ? <a href="mailto:${CONTACT}">${CONTACT}</a></p>`
     : `<p>Votre arbre n’est pas encore en ligne. Nous vous écrirons dès qu’il le sera. Une question ? <a href="mailto:${CONTACT}">${CONTACT}</a></p>`}</main>`;
@@ -467,6 +477,8 @@ async function accueil() {
   $app.querySelectorAll('[data-o]').forEach(b => b.onclick = () => ouvrirArbre(b.dataset.o, 'client'));
   $app.querySelectorAll('[data-livre]').forEach(b => b.onclick = () => livre(metas.find(m => m.id === b.dataset.livre), false));
   $app.querySelectorAll('[data-pdf]').forEach(b => b.onclick = () => telechargerPdf(metas.find(m => m.id === b.dataset.pdf), S, b));
+  $app.querySelectorAll('[data-exemplaires]').forEach(b => b.onclick = () => { const m = metas.find(x => x.id === b.dataset.exemplaires);
+    location.href = LIEN_EXEMPLAIRES + '?client_reference_id=' + encodeURIComponent('ex-' + m.id) + '&prefilled_email=' + encodeURIComponent(U.email || '') + '&locale=fr'; });
   $app.querySelectorAll('[data-partager]').forEach(b => b.onclick = () => pagePartage(metas.find(m => m.id === b.dataset.partager)));
 }
 

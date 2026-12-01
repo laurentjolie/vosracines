@@ -1044,3 +1044,8 @@ details[open]>summary .ch-plie::after{content:"Refermer ▴"}
 .or-fen-item .or-vign,.or-fen-item img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:#EFE7D8 center/cover no-repeat;border-radius:6px}
 .or-pris{display:block;margin:6px 0 2px;color:var(--accent,#A8441E);font-weight:600}
 @media (max-width:560px){.or-fen-grille{grid-template-columns:repeat(2,1fr);gap:8px}.or-fen-tete h2{font-size:19px}}
+
+/* 01/12/2026 : exemplaires reliés */
+.livre .exemplaires{margin:4px 0 0;padding:10px 12px;background:var(--bg-2);border-radius:8px}
+.livre .exemplaires p{margin:0 0 8px;font-size:15px}
+.livre .ex-liste{margin:8px 0 0;padding-left:18px;font-size:15px;color:var(--ink-soft)}
