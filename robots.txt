@@ -1,0 +1,43 @@
+# Vos Racines : tout le site public est ouvert aux moteurs de recherche et aux assistants IA (décision du 01/12/2026).
+User-agent: *
+Allow: /
+Disallow: /espace/
+Disallow: /merci.html
+
+User-agent: GPTBot
+Allow: /
+Disallow: /espace/
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /espace/
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /espace/
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /espace/
+
+User-agent: Claude-SearchBot
+Allow: /
+Disallow: /espace/
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /espace/
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /espace/
+
+User-agent: Applebot-Extended
+Allow: /
+Disallow: /espace/
+
+User-agent: CCBot
+Allow: /
+Disallow: /espace/
+
+Sitemap: https://vosracines.fr/sitemap.xml

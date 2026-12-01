@@ -1,0 +1,28 @@
+# Vos Racines
+
+> Vos Racines écrit le livre de généalogie d'une famille à partir des actes d'archives : l'arbre généalogique, un récit par lignée, les actes (naissances, mariages, signatures), les villages et les métiers des ancêtres. Le livre se relit avec la famille avant d'être finalisé, puis peut être imprimé et relié. Service français, créé par Laurent Jolie à Issy-les-Moulineaux.
+
+## Offre et prix
+- Livre numérique : 49 €, relu avec vous en deux étapes (premier jet, puis bon à tirer).
+- Exemplaire imprimé et relié : 39 € l'unité, livraison en France comprise, deux à trois semaines.
+- On peut commencer gratuitement : l'arbre généalogique est commencé sans engagement, on décide en le voyant.
+- Remboursé si les archives sont trop pauvres pour écrire un vrai livre.
+
+## Comment ça se passe
+1. Commande, pour soi ou à offrir (une carte cadeau à imprimer est fournie, la surprise peut être gardée).
+2. Un archiviste demande par mail quelques noms, lieux et dates : il n'est pas nécessaire de connaître ses ancêtres.
+3. L'arbre généalogique apparaît dans un espace en ligne dès les premières générations retrouvées.
+4. Recherche acte par acte dans les registres paroissiaux et d'état civil, les registres matricules et les recensements ; les actes récents sont demandés aux mairies.
+5. Relecture du livre par la famille ; elle choisit aussi le titre, le style, la couverture et le mot d'ouverture.
+6. Livre numérique final, et exemplaires reliés si on le souhaite.
+
+## Méthode
+- Une IA lit les registres et prépare le texte ; chaque filiation s'appuie sur un acte, et ce qui reste une piste est présenté comme tel.
+- Rien de privé sur les personnes vivantes.
+
+## Liens
+- [Accueil et livre d'exemple à feuilleter](https://vosracines.fr/)
+- [Conditions de vente](https://vosracines.fr/cgv.html)
+- [Confidentialité](https://vosracines.fr/confidentialite.html)
+- [Mentions légales](https://vosracines.fr/mentions-legales.html)
+- Contact : contact@vosracines.fr
