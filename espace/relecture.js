@@ -193,6 +193,35 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
   const surTouche = e => { if (!el.isConnected) { removeEventListener('keydown', surTouche); return; } if (e.target.matches('textarea, input, select, [contenteditable]')) return; if (e.key === '+' || e.key === '=') zoomer(z + 0.25); if (e.key === '-') zoomer(z - 0.25); };
   addEventListener('keydown', surTouche);
 
+  // ---------- 01/12/2026 (Laurent : « se déplacer en cliquant avec la souris et en bougeant ») : la main qui attrape.
+  // À la souris, appuyer hors du texte (marges, blancs, entre les lignes) puis bouger déplace le livre dans tous les sens ;
+  // la touche Espace maintenue ou le bouton du milieu permettent de l'attraper n'importe où, même sur le texte.
+  // Sur le texte sans Espace, rien ne change : on sélectionne pour commenter ou modifier.
+  let main = null, espace = false;
+  const surEspace = e => { if (!el.isConnected) { removeEventListener('keydown', surEspace); removeEventListener('keyup', surEspace); return; }
+    if (e.key !== ' ' || e.target.matches('textarea, input, select, button, [contenteditable]')) return;
+    if (e.type === 'keydown') { e.preventDefault(); if (!espace) { espace = true; pagesEl.classList.add('attrape'); } } else { espace = false; pagesEl.classList.remove('attrape'); } };
+  addEventListener('keydown', surEspace); addEventListener('keyup', surEspace);
+  pagesEl.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'mouse' || editeur) return;
+    const milieu = e.button === 1;
+    if (!milieu && e.button !== 0) return;
+    if (!milieu && !espace && e.target.closest('.pg-texte span, button, a, input, textarea, select, .pg-corr, .pg-img, .pg-edit, [contenteditable]')) return;
+    if (!e.target.closest('.planche') && !milieu && !espace && e.target !== pagesEl) return;
+    main = {x: e.clientX, y: e.clientY, l: pagesEl.scrollLeft, t: pagesEl.scrollTop, id: e.pointerId, bouge: false};
+    if (milieu || espace) e.preventDefault();
+  });
+  pagesEl.addEventListener('pointermove', e => {
+    if (!main || e.pointerId !== main.id) return;
+    const dx = e.clientX - main.x, dy = e.clientY - main.y;
+    if (!main.bouge) { if (Math.hypot(dx, dy) < 4) return; main.bouge = true; pagesEl.classList.add('glisse-livre'); try { pagesEl.setPointerCapture(main.id); } catch (_) {} getSelection()?.removeAllRanges(); masquerActions(); }
+    pagesEl.scrollLeft = main.l - dx; pagesEl.scrollTop = main.t - dy; e.preventDefault();
+  });
+  const finMain = e => { if (!main || (e && e.pointerId !== main.id)) return; const b = main.bouge; main = null; pagesEl.classList.remove('glisse-livre');
+    if (b) { const stop = ev => { ev.stopPropagation(); ev.preventDefault(); }; pagesEl.addEventListener('click', stop, {capture: true, once: true}); setTimeout(() => pagesEl.removeEventListener('click', stop, {capture: true}), 0); } };
+  pagesEl.addEventListener('pointerup', finMain); pagesEl.addEventListener('pointercancel', finMain);
+  pagesEl.addEventListener('auxclick', e => { if (e.button === 1) e.preventDefault(); });
+
   // ---------- planche courante, et repère de défilement (le rafraîchissement rouvre le même endroit, choix compris)
   const vis = new Map();
   const suit = new IntersectionObserver(es => {

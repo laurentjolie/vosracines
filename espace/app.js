@@ -12,6 +12,11 @@ const params = new URLSearchParams(location.search);
 // 01/12/2026 (go de Laurent) : commander des exemplaires reliés une fois le bon à tirer validé. Paiement sur Stripe (39 € l'unité,
 // livraison en France comprise, une adresse par commande) ; HQ (tools/archiviste/exemplaires.py) relève le paiement, lance l'impression
 // et écrit le suivi dans arbres/<id>.exemplaires (ville seulement).
+// 01/12/2026 (Laurent : « rendre l'espace plus chaleureux et accueillant ») : où en est le livre, en cinq étapes.
+const frise = m => { const L = m.livre || {}, E = m.exemplaires || [];
+  const n = E.some(e => /exp/.test(e.statut || '')) || L.imprime ? 5 : m.validation ? 4 : L.etape === 'bat' ? 3 : L.etape === 'premier_jet' ? 2 : 1;
+  const et = ['L’arbre généalogique', 'Le premier jet', 'Le bon à tirer', 'Validé', 'Imprimé'];
+  return `<ol class="frise" aria-label="Où en est votre livre">${et.map((t, i) => `<li class="${i + 1 < n ? 'fait' : i + 1 === n ? 'ici' : ''}"${i + 1 === n ? ' aria-current="step"' : ''}><span>${t}</span></li>`).join('')}</ol>`; };
 const LIEN_EXEMPLAIRES = 'https://buy.stripe.com/fZueVegCLf0a8RG1UFgYU01';
 const blocExemplaires = m => { const E = m.exemplaires || [];
   return `<div class="exemplaires"><p><b>Exemplaires reliés</b> : 39 € l’exemplaire, livraison en France comprise, en deux à trois semaines. Une commande par adresse : pour envoyer le livre à plusieurs proches, passez une commande pour chacun.</p>
@@ -462,9 +467,12 @@ async function accueil() {
   if (metas.length === 1 && !vuComme && !accesLivre(metas[0]) && !pdfPret(metas[0])) return ouvrirArbre(metas[0].id, 'client');
   marquer({p: 'accueil'});
   document.title = 'Vos livres · Vos Racines';
-  $app.innerHTML = barre() + `<main class="page"><h1>Vos livres</h1>
+  $app.innerHTML = barre() + `<main class="page accueil-espace">
+    <div class="bienvenue"><img src="../img/sceau-simple.svg?v=paul" alt="" width="64" height="64"><div><h1>${U.prenom ? 'Bonjour ' + esc(U.prenom) : 'Bonjour'}, et bienvenue chez vous</h1>
+      <p>C’est ici que l’histoire de votre famille prend forme : l’arbre généalogique d’abord, puis le livre, que nous relisons ensemble. Prenez votre temps, tout se garde.</p></div></div>
+    <h2 class="titre-livres">${metas.length > 1 ? 'Vos livres' : 'Votre livre'}</h2>
     ${params.get('exemplaires') === 'merci' ? '<p class="etat-livre valide">Merci, votre commande d’exemplaires est bien reçue. Vous recevez une confirmation par e-mail, puis le lien de suivi dès l’expédition.</p>' : ''}
-    ${metas.length ? `<div class="grille">${metas.map(m => `<article class="livre"><h2>${esc(m.titre)}</h2><p class="st">${esc(m.sous_titre || '')}</p>
+    ${metas.length ? `<div class="grille">${metas.map(m => `<article class="livre"><h2>${esc(m.titre)}</h2><p class="st">${esc(m.sous_titre || '')}</p>${frise(m)}
       <div class="chiffres"><div><b>${m.n_ancetres || 0}</b><span>ancêtres</span></div><div><b>${m.n_personnes || 0}</b><span>personnes</span></div><div><b>${m.generations || 0}</b><span>générations</span></div></div>
       <div class="rangee"><button class="btn btn-1" data-o="${esc(m.id)}">Ouvrir l’arbre</button>${!vuComme ? `<button class="btn" data-partager="${esc(m.id)}">Partager l’arbre</button>` : ''}${accesLivre(m) ? `<button class="btn btn-2" data-livre="${esc(m.id)}">${ICONE_LIVRE}${libLivre(m)}</button>` : ''}${pdfPret(m) ? `<button class="btn btn-1" data-pdf="${esc(m.id)}">Télécharger le livre (PDF)</button>` : ''}</div>
       ${accesLivre(m) && ouEnEst(m) ? `<p class="etat-livre">${esc(ouEnEst(m))}</p>` : ''}
@@ -472,7 +480,8 @@ async function accueil() {
       ${pdfPret(m) && !vuComme ? blocExemplaires(m) : ''}
       <p class="maj">Mis à jour le ${esc(dateFr(m.maj))}</p></article>`).join('')}</div>`
     : c.inscription ? `<p><b>Votre inscription est confirmée.</b> Notre archiviste vous écrit par e-mail pour rassembler ce que vous savez de la famille. Votre arbre généalogique apparaîtra ici dès qu’il comptera une dizaine d’ancêtres.</p><p>Une question ? <a href="mailto:${CONTACT}">${CONTACT}</a></p>`
-    : `<p>Votre arbre n’est pas encore en ligne. Nous vous écrirons dès qu’il le sera. Une question ? <a href="mailto:${CONTACT}">${CONTACT}</a></p>`}</main>`;
+    : `<p>Votre arbre n’est pas encore en ligne. Nous vous écrirons dès qu’il le sera. Une question ? <a href="mailto:${CONTACT}">${CONTACT}</a></p>`}
+    ${metas.length ? `<p class="mot-fin">Un souvenir, une photo, une question ? Écrivez-nous à <a href="mailto:${CONTACT}">${CONTACT}</a> : nous lisons tout, et nous vous répondons nous-mêmes.</p>` : ''}</main>`;
   brancherBarre();
   $app.querySelectorAll('[data-o]').forEach(b => b.onclick = () => ouvrirArbre(b.dataset.o, 'client'));
   $app.querySelectorAll('[data-livre]').forEach(b => b.onclick = () => livre(metas.find(m => m.id === b.dataset.livre), false));

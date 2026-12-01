@@ -1045,7 +1045,34 @@ details[open]>summary .ch-plie::after{content:"Refermer ▴"}
 .or-pris{display:block;margin:6px 0 2px;color:var(--accent,#A8441E);font-weight:600}
 @media (max-width:560px){.or-fen-grille{grid-template-columns:repeat(2,1fr);gap:8px}.or-fen-tete h2{font-size:19px}}
 
+/* 01/12/2026 : déplacer le livre à la souris (main qui attrape) hors du texte, ou partout avec Espace maintenue */
+@media (pointer:fine){
+  .rl-pages{cursor:grab}
+  .rl-pages.attrape,.rl-pages.attrape .pg-texte span{cursor:grab}
+  .rl-pages.glisse-livre,.rl-pages.glisse-livre *{cursor:grabbing !important;user-select:none !important}
+}
+
 /* 01/12/2026 : exemplaires reliés */
 .livre .exemplaires{margin:4px 0 0;padding:10px 12px;background:var(--bg-2);border-radius:8px}
 .livre .exemplaires p{margin:0 0 8px;font-size:15px}
 .livre .ex-liste{margin:8px 0 0;padding-left:18px;font-size:15px;color:var(--ink-soft)}
+
+/* 01/12/2026 (Laurent) : un accueil plus chaleureux */
+.accueil-espace .bienvenue{display:flex;gap:18px;align-items:center;background:linear-gradient(135deg,#F6E7CC,#FBF4E6);border:1px solid var(--line);border-radius:18px;padding:22px 24px;margin:0 0 26px}
+.accueil-espace .bienvenue img{flex:none;width:64px;height:64px}
+.accueil-espace .bienvenue h1{font-family:var(--f-display);font-weight:600;font-size:clamp(26px,4vw,34px);margin:0 0 6px}
+.accueil-espace .bienvenue p{margin:0;font-size:17px;color:var(--ink-soft);max-width:62ch}
+.accueil-espace .titre-livres{font-family:var(--f-display);font-weight:600;font-size:22px;margin:0 0 12px}
+.livre{box-shadow:0 14px 34px -26px rgba(90,58,34,.55)}
+.livre h2{color:var(--ink)}
+.frise{list-style:none;display:flex;gap:0;margin:4px 0 2px;padding:0;counter-reset:e}
+.frise li{flex:1;position:relative;text-align:center;font-size:12.5px;color:var(--ink-soft);padding-top:22px;line-height:1.25}
+.frise li::before{content:"";position:absolute;top:5px;left:50%;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--paper);border:2px solid var(--line);z-index:1}
+.frise li::after{content:"";position:absolute;top:10px;left:-50%;width:100%;height:2px;background:var(--line)}
+.frise li:first-child::after{display:none}
+.frise li.fait::before{background:var(--accent-2);border-color:var(--accent-2)}
+.frise li.fait::after,.frise li.ici::after{background:var(--accent-2)}
+.frise li.ici::before{background:var(--accent);border-color:var(--accent);box-shadow:0 0 0 4px rgba(168,68,30,.15)}
+.frise li.ici span{color:var(--ink);font-weight:600}
+.mot-fin{margin:28px auto 0;text-align:center;font-size:17px;color:var(--ink-soft);max-width:60ch}
+@media (max-width:520px){.accueil-espace .bienvenue{flex-direction:column;align-items:flex-start}.frise li{font-size:11.5px}}
