@@ -329,6 +329,30 @@ dialog.loupe button{display:inline-block;margin:0;min-height:48px;padding:0 22px
 <meta property="og:locale" content="fr_FR">
 <meta name="twitter:card" content="summary_large_image">
 <meta property="og:description" content="Un livre qui raconte la famille : les ancêtres retrouvés dans les registres, leurs actes, leurs villages, leurs métiers.">
+<style>
+/* 01/12/2026 (Laurent) : le livre d'exemple en haut de page. Titre, puis le livre, puis l'offre ; la carte descend dans « Ce que contient le livre ». */
+.hero-livre{grid-template-columns:1fr;gap:0;padding-block:14px 56px;text-align:center}
+.hero-livre .hero-tete{max-width:860px;margin:0 auto}
+.hero-livre h1{font-size:clamp(32px,4.2vw,54px);margin-top:8px}
+.hero-livre p.sub{margin:0 auto 22px;max-width:62ch;font-size:19px}
+.hero-livre .fb{margin-top:16px}
+.hero-livre .hero-suite{max-width:780px;margin:28px auto 0}
+.hero-livre .ctas,.hero-livre .proof{justify-content:center}
+.hero-livre .contact-rapide{text-align:left}
+.fb-aide{font:15px/1.5 var(--f-ui);color:var(--ink-soft);text-align:center;margin:10px auto 0;max-width:700px}
+.fb-auto{font:600 14px var(--f-ui);color:var(--ink-soft);background:transparent;border:1px solid #8C7B68;border-radius:999px;padding:6px 14px;cursor:pointer}
+.fb-auto[aria-pressed="false"]{color:#A8441E;border-color:#A8441E}
+.fb-cadre{position:relative}
+@media (pointer:fine){.fb-cadre{cursor:zoom-in}}
+.fb-loupe{position:absolute;z-index:30;width:180px;height:180px;margin:-90px 0 0 -90px;border-radius:50%;pointer-events:none;display:none;
+  border:3px solid #FFFCF5;box-shadow:0 10px 30px -8px rgba(46,33,23,.6),0 0 0 1px rgba(46,33,23,.25);background:#FBF7EE no-repeat}
+.fb-loupe::after{content:"Cliquez pour zoomer";position:absolute;left:50%;bottom:-30px;transform:translateX(-50%);white-space:nowrap;font:600 12.5px var(--f-ui);color:#FFFCF5;background:rgba(46,33,23,.82);padding:3px 9px;border-radius:999px}
+.fb-zoom{position:absolute;inset:0;z-index:40;background:#FBF7EE no-repeat;cursor:zoom-out;box-shadow:0 18px 40px -22px rgba(90,58,34,.6);touch-action:none}
+.fb-zoom-x{position:absolute;top:10px;right:10px;width:44px;height:44px;border-radius:50%;border:0;background:rgba(46,33,23,.82);color:#FFFCF5;font:600 22px/1 var(--f-ui);cursor:pointer}
+.carte-lignees{max-width:760px;margin:28px auto 0}
+.carte-lignees figcaption{color:var(--ink-soft)}
+@media (max-width:820px){.hero-livre p.sub{font-size:17px}.fb-loupe{display:none!important}}
+</style>
 </head><body>
 <a class="bandeau-noel" href="#offrir" id="lien-noel">Noël : offrez l’histoire de leur famille. La carte cadeau tout de suite, sous le sapin ; le livre ensuite. <u>Offrir</u></a>
 <div class="night">
@@ -341,15 +365,23 @@ dialog.loupe button{display:inline-block;margin:0;min-height:48px;padding:0 22px
       <nav class="nav-haut"><a class="espace" href="espace/">Votre espace</a><a class="btn ghost" href="#offrir">Offrir</a></nav>
     </header>
 
-    <div class="hero" id="top">
-      <div>
+    <div class="hero hero-livre" id="top">
+      <div class="hero-tete">
         <p class="rub">Un cadeau pour un anniversaire, une naissance, une fête de famille</p>
         <h1>L’histoire de votre famille, <em>enfin écrite</em>.</h1>
+      </div>
+      <!-- 01/12/2026 (Laurent : « tomber très rapidement sur le livre avec le flipbook ») : le livre d'exemple en haut de page, couverture souple,
+           pages qui tournent seules toutes les 3 secondes, loupe au survol et zoom x4 au clic. page-flip 2.0.7 (MIT) dans exemple/. -->
+      <div class="fb" id="feuilleter">
+        <div class="fb-scene"><button type="button" class="fb-nav fb-g" aria-label="Page précédente" disabled>&#8249;</button><div class="fb-cadre"><div class="fb-livre"><div class="fb-pg"><img data-src="exemple/pages/p-01.jpg" alt="Page 1 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-02.jpg" alt="Page 2 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-03.jpg" alt="Page 3 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-04.jpg" alt="Page 4 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-05.jpg" alt="Page 5 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-06.jpg" alt="Page 6 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-07.jpg" alt="Page 7 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-08.jpg" alt="Page 8 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-09.jpg" alt="Page 9 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-10.jpg" alt="Page 10 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-11.jpg" alt="Page 11 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-12.jpg" alt="Page 12 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-13.jpg" alt="Page 13 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-14.jpg" alt="Page 14 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-15.jpg" alt="Page 15 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-16.jpg" alt="Page 16 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-17.jpg" alt="Page 17 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-18.jpg" alt="Page 18 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-19.jpg" alt="Page 19 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-20.jpg" alt="Page 20 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-21.jpg" alt="Page 21 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-22.jpg" alt="Page 22 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-23.jpg" alt="Page 23 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-24.jpg" alt="Page 24 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-25.jpg" alt="Page 25 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-26.jpg" alt="Page 26 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-27.jpg" alt="Page 27 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-28.jpg" alt="Page 28 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-29.jpg" alt="Page 29 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-30.jpg" alt="Page 30 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-31.jpg" alt="Page 31 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-32.jpg" alt="Page 32 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-33.jpg" alt="Page 33 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-34.jpg" alt="Page 34 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-35.jpg" alt="Page 35 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-36.jpg" alt="Page 36 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-37.jpg" alt="Page 37 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-38.jpg" alt="Page 38 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-39.jpg" alt="Page 39 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-40.jpg" alt="Page 40 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-41.jpg" alt="Page 41 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-42.jpg" alt="Page 42 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-43.jpg" alt="Page 43 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-44.jpg" alt="Page 44 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-45.jpg" alt="Page 45 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-46.jpg" alt="Page 46 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-47.jpg" alt="Page 47 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-48.jpg" alt="Page 48 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-49.jpg" alt="Page 49 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-50.jpg" alt="Page 50 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-51.jpg" alt="Page 51 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-52.jpg" alt="Page 52 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-53.jpg" alt="Page 53 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-54.jpg" alt="Page 54 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-55.jpg" alt="Page 55 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-56.jpg" alt="Page 56 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-57.jpg" alt="Page 57 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-58.jpg" alt="Page 58 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-59.jpg" alt="Page 59 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-60.jpg" alt="Page 60 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-61.jpg" alt="Page 61 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-62.jpg" alt="Page 62 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-63.jpg" alt="Page 63 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-64.jpg" alt="Page 64 du livre d'exemple" width="760" height="1077"></div></div></div><button type="button" class="fb-nav fb-d" aria-label="Page suivante">&#8250;</button></div>
+        <div class="fb-barre"><button type="button" class="fb-nav fb-g fb-mob" aria-label="Page précédente" disabled>&#8249;</button><span class="fb-num" aria-live="polite">Couverture</span><button type="button" class="fb-auto" aria-pressed="true" title="Arrêter ou relancer les pages qui tournent seules">Pause</button><button type="button" class="fb-nav fb-d fb-mob" aria-label="Page suivante">&#8250;</button></div>
+        <p class="fb-aide">Feuilletez un livre d'exemple, <i>Entre la montagne et la mer</i> : 64 pages, une famille imaginaire dans des lieux, des archives et une histoire bien réels. Les pages tournent seules ; survolez une page pour la loupe, cliquez pour zoomer. <a href="exemple/Vos-Racines-livre-exemple.pdf" download style="white-space:nowrap">Télécharger le PDF (4 Mo)</a></p>
+      </div>
+      <div class="hero-suite">
         <p class="sub">Un livre qui raconte sa famille : les ancêtres retrouvés dans les registres, leurs actes, leurs villages, leurs métiers. Le cadeau qu'on garde, et qu'on se passe d'une génération à l'autre.</p>
         <div class="ctas">
           <a class="btn" href="#offrir">Offrir le livre numérique, 49 €</a>
           <a class="btn ghost" href="espace/#inscription">Commencer gratuitement</a>
-          <a class="btn ghost" href="#feuilleter">Feuilleter un exemple</a>
         </div>
         <p class="prix-clair"><b>49 € le livre numérique</b>, relu avec vous (prix de lancement). En papier : + 39 € par exemplaire relié, si vous le voulez. <b>Ou essayez d'abord, gratuitement</b> : nous commençons l'arbre généalogique de votre famille, et vous décidez en le voyant.</p>
         <form class="contact-rapide" data-contact="haut" novalidate><label for="cr-haut"><b>Intéressé ? Prenons contact.</b> Laissez votre adresse e-mail : nous commençons l'arbre généalogique de votre famille, gratuitement.</label><div class="cr-ligne"><input id="cr-haut" type="email" inputmode="email" autocomplete="email" placeholder="votre@adresse.fr" required><button class="btn" type="submit">Prenons contact</button></div><p class="cr-err" role="alert"></p></form>
@@ -357,10 +389,6 @@ dialog.loupe button{display:inline-block;margin:0;min-height:48px;padding:0 22px
         </div>
         <div class="proof"><span>Deux relectures avec vous</span><span>Remboursé si les archives sont trop pauvres</span></div>
       </div>
-      <figure class="dos">
-        <img src="img/carte-ancetres.jpg?v=3" alt="La carte des ancêtres d'un livre réalisé : la France entière, chaque village de la famille marqué d'un cercle aux couleurs de sa lignée" width="1100" height="1040">
-        <figcaption>La carte des ancêtres d'un livre réalisé, une couleur par lignée.</figcaption>
-      </figure>
     </div>
   </div>
 </div>
@@ -384,14 +412,10 @@ dialog.loupe button{display:inline-block;margin:0;min-height:48px;padding:0 22px
       <h2>Chaque lignée a son chapitre.</h2>
       <p class="lede" style="margin-top:16px">Quatre grands-parents, ce sont quatre familles, souvent quatre régions. Le livre donne à chacune son arbre généalogique, son histoire, ses actes et ses villages, et les fait se rejoindre jusqu'à la personne qui le reçoit.</p>
 
-      <!-- 30/11/2026 (Paul : « dans mon idée le book flipping est sur la première page ») : le livre d'exemple entier, pages qui tournent,
-           à la place des quatre doubles pages ; bibliothèque page-flip 2.0.7 (MIT) hébergée dans exemple/, chargée quand on approche de la section -->
-      <div class="fb" id="feuilleter">
-        <p class="fb-titre">Feuilletez un livre d'exemple, <i>Entre la montagne et la mer</i> : 64 pages, une famille imaginaire dans des lieux, des archives et une histoire bien réels.</p>
-        <div class="fb-scene"><button type="button" class="fb-nav fb-g" aria-label="Page précédente" disabled>&#8249;</button><div class="fb-cadre"><div class="fb-livre"><div class="fb-pg" data-density="hard"><img data-src="exemple/pages/p-01.jpg" alt="Page 1 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-02.jpg" alt="Page 2 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-03.jpg" alt="Page 3 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-04.jpg" alt="Page 4 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-05.jpg" alt="Page 5 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-06.jpg" alt="Page 6 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-07.jpg" alt="Page 7 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-08.jpg" alt="Page 8 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-09.jpg" alt="Page 9 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-10.jpg" alt="Page 10 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-11.jpg" alt="Page 11 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-12.jpg" alt="Page 12 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-13.jpg" alt="Page 13 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-14.jpg" alt="Page 14 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-15.jpg" alt="Page 15 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-16.jpg" alt="Page 16 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-17.jpg" alt="Page 17 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-18.jpg" alt="Page 18 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-19.jpg" alt="Page 19 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-20.jpg" alt="Page 20 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-21.jpg" alt="Page 21 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-22.jpg" alt="Page 22 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-23.jpg" alt="Page 23 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-24.jpg" alt="Page 24 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-25.jpg" alt="Page 25 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-26.jpg" alt="Page 26 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-27.jpg" alt="Page 27 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-28.jpg" alt="Page 28 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-29.jpg" alt="Page 29 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-30.jpg" alt="Page 30 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-31.jpg" alt="Page 31 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-32.jpg" alt="Page 32 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-33.jpg" alt="Page 33 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-34.jpg" alt="Page 34 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-35.jpg" alt="Page 35 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-36.jpg" alt="Page 36 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-37.jpg" alt="Page 37 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-38.jpg" alt="Page 38 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-39.jpg" alt="Page 39 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-40.jpg" alt="Page 40 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-41.jpg" alt="Page 41 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-42.jpg" alt="Page 42 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-43.jpg" alt="Page 43 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-44.jpg" alt="Page 44 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-45.jpg" alt="Page 45 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-46.jpg" alt="Page 46 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-47.jpg" alt="Page 47 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-48.jpg" alt="Page 48 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-49.jpg" alt="Page 49 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-50.jpg" alt="Page 50 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-51.jpg" alt="Page 51 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-52.jpg" alt="Page 52 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-53.jpg" alt="Page 53 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-54.jpg" alt="Page 54 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-55.jpg" alt="Page 55 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-56.jpg" alt="Page 56 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-57.jpg" alt="Page 57 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-58.jpg" alt="Page 58 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-59.jpg" alt="Page 59 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-60.jpg" alt="Page 60 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-61.jpg" alt="Page 61 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-62.jpg" alt="Page 62 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg"><img data-src="exemple/pages/p-63.jpg" alt="Page 63 du livre d'exemple" width="760" height="1077"></div><div class="fb-pg" data-density="hard"><img data-src="exemple/pages/p-64.jpg" alt="Page 64 du livre d'exemple" width="760" height="1077"></div></div></div><button type="button" class="fb-nav fb-d" aria-label="Page suivante">&#8250;</button></div>
-        <div class="fb-barre"><button type="button" class="fb-nav fb-g fb-mob" aria-label="Page précédente" disabled>&#8249;</button><span class="fb-num" aria-live="polite">Couverture</span><button type="button" class="fb-nav fb-d fb-mob" aria-label="Page suivante">&#8250;</button></div>
-        <p class="lv-aller" style="margin-top:8px">Tournez les pages avec les flèches, en cliquant sur un coin de page ou en glissant du doigt. <a href="exemple/Vos-Racines-livre-exemple.pdf" download style="white-space:nowrap">Télécharger le PDF (4 Mo)</a></p>
-      </div>
+      <figure class="dos carte-lignees">
+        <img src="img/carte-ancetres.jpg?v=3" alt="La carte des ancêtres d'un livre réalisé : la France entière, chaque village de la famille marqué d'un cercle aux couleurs de sa lignée" width="1100" height="1040">
+        <figcaption>La carte des ancêtres d'un livre réalisé, une couleur par lignée.</figcaption>
+      </figure>
     </div>
   </section>
 
@@ -542,36 +566,106 @@ dialog.loupe button{display:inline-block;margin:0;min-height:48px;padding:0 22px
 })();
 </script>
 <script>
-/* 30/11/2026 : le livre d'exemple qui se feuillette (page-flip). Chargé à l'approche de la section ; les images arrivent page par page. */
+/* 30/11/2026 : le livre d'exemple qui se feuillette (page-flip 2.0.7). 01/12/2026 (Laurent) : en haut de page, chargé tout de suite ;
+   couverture souple ; les pages tournent seules toutes les 3 secondes (pause au survol, arrêt dès qu'on feuillette soi-même,
+   bouton Pause) ; loupe au survol (souris) ; clic ou toucher : zoom x4 à l'endroit visé, la souris (ou le doigt) promène le zoom. */
 (function(){
   var fb = document.getElementById('feuilleter'); if (!fb) return;
-  var cadre = fb.querySelector('.fb-cadre'), gabarit = cadre.innerHTML, num = fb.querySelector('.fb-num'), pf = null, ici = 0, w0 = 0, N = 64;
+  var cadre = fb.querySelector('.fb-cadre'), gabarit = cadre.innerHTML, num = fb.querySelector('.fb-num'), btAuto = fb.querySelector('.fb-auto');
+  var pf = null, ici = 0, w0 = 0, N = 64, X = 4, LOUPE = 2.5, HD = function (k) { return 'exemple/pages-hd/p-' + String(k + 1).padStart(2, '0') + '.jpg'; };
+  var calme = matchMedia('(prefers-reduced-motion: reduce)').matches, auto = !calme, survol = false, visible = true, minuteur = null, zoomOuvert = false;
   function voir(i) { cadre.querySelectorAll('img[data-src]').forEach(function (im, k) { if (k >= i - 2 && k <= i + 6 && !im.src) im.src = im.getAttribute('data-src'); }); }
   function maj() { var i = pf.getCurrentPageIndex(); ici = i; voir(i);
     num.textContent = i === 0 ? 'Couverture' : i >= N - 1 ? 'Quatrième de couverture' : (pf.getOrientation() === 'landscape' && i + 1 < N - 1 ? 'Pages ' + (i + 1) + ' et ' + (i + 2) + ' sur ' + N : 'Page ' + (i + 1) + ' sur ' + N);
     fb.querySelectorAll('.fb-g').forEach(function (b) { b.disabled = i === 0; }); fb.querySelectorAll('.fb-d').forEach(function (b) { b.disabled = i >= N - 1; }); }
+  // ---- pages qui tournent seules
+  function majAuto() { btAuto.textContent = auto ? 'Pause' : 'Tourner seul'; btAuto.setAttribute('aria-pressed', String(auto)); }
+  function tic() { if (!pf || !auto || survol || !visible || zoomOuvert || document.hidden) return;
+    if (pf.getCurrentPageIndex() >= N - 1 - (pf.getOrientation() === 'landscape' ? 1 : 0)) pf.turnToPage(0); else pf.flipNext(); }
+  function lancer() { clearInterval(minuteur); minuteur = setInterval(tic, 3000); }
+  function arreter() { auto = false; majAuto(); }
+  btAuto.onclick = function () { auto = !auto; majAuto(); if (auto) { survol = false; tic(); lancer(); } };
+  majAuto();
+  // ---- livre
   function monter() {
     if (pf) { try { pf.destroy(); } catch (e) {} cadre.innerHTML = gabarit; }
     var livre = cadre.querySelector('.fb-livre');
-    var dispo = fb.querySelector('.fb-scene').clientWidth - (innerWidth > 820 ? 2 * 58 : 0), hl = (innerHeight - 170) * 0.7057;
-    var large = dispo >= 640 && !(dispo / 2 < 400 && dispo / 2 < hl);   // tablette en hauteur : une grande page plutôt que deux petites
-    var pw = Math.floor(large ? Math.min(dispo / 2, (innerHeight - 170) * 0.7057, 470) : Math.min(dispo, (innerHeight - 190) * 0.7057, 520));
+    var haut = cadre.getBoundingClientRect().top + scrollY, hdispo = Math.max(380, innerHeight - Math.min(haut, 330) - 64);   // le livre entier visible en arrivant
+    var dispo = fb.querySelector('.fb-scene').clientWidth - (innerWidth > 820 ? 2 * 58 : 0), hl = hdispo * 0.7057;
+    var large = dispo >= 640 && !(dispo / 2 < 400 && dispo / 2 < hl);
+    var pw = Math.floor(large ? Math.min(dispo / 2, hl, 470) : Math.min(dispo, (innerHeight - 170) * 0.7057, 520));
     pw = Math.max(pw, 200); var ph = Math.round(pw * 1077 / 760);
     cadre.style.width = (large ? 2 * pw : pw) + 'px'; cadre.style.height = ph + 'px';
     voir(ici);
-    pf = new St.PageFlip(livre, {width: pw, height: ph, size: 'fixed', showCover: true, usePortrait: !large, autoSize: false,
-      maxShadowOpacity: 0.35, mobileScrollSupport: true, flippingTime: 650, startPage: ici});
+    pf = new St.PageFlip(livre, {width: pw, height: ph, size: 'fixed', showCover: true, usePortrait: !large, autoSize: false, drawShadow: true,
+      maxShadowOpacity: 0.35, mobileScrollSupport: true, flippingTime: 800, startPage: ici, disableFlipByClick: true, showPageCorners: true});
     pf.loadFromHTML(livre.querySelectorAll('.fb-pg'));
     pf.on('flip', maj); pf.on('changeOrientation', maj); maj(); w0 = innerWidth;
+    pf.on('changeState', function (e) { if (e.data === 'user_fold') arreter(); });
+    var lp = document.createElement('div'); lp.className = 'fb-loupe'; cadre.appendChild(lp);
   }
-  fb.querySelectorAll('.fb-g').forEach(function (b) { b.onclick = function () { pf && pf.flipPrev(); }; });
-  fb.querySelectorAll('.fb-d').forEach(function (b) { b.onclick = function () { pf && pf.flipNext(); }; });
+  fb.querySelectorAll('.fb-g').forEach(function (b) { b.onclick = function () { arreter(); pf && pf.flipPrev(); }; });
+  fb.querySelectorAll('.fb-d').forEach(function (b) { b.onclick = function () { arreter(); pf && pf.flipNext(); }; });
   addEventListener('keydown', function (e) { if (!pf) return; var r = fb.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) return;
-    if (e.key === 'ArrowLeft') pf.flipPrev(); if (e.key === 'ArrowRight') pf.flipNext(); });
-  var t; addEventListener('resize', function () { clearTimeout(t); t = setTimeout(function () { if (pf && Math.abs(innerWidth - w0) > 80) monter(); }, 250); });
-  function charger() { if (window.St) return monter(); var sc = document.createElement('script'); sc.src = 'exemple/page-flip.browser.js'; sc.onload = monter; document.head.appendChild(sc); }
-  if ('IntersectionObserver' in window) { var io = new IntersectionObserver(function (e) { if (e[0].isIntersecting) { io.disconnect(); charger(); } }, {rootMargin: '800px 0px'}); io.observe(fb); }
-  else charger();
+    if (e.key === 'Escape' && zoomOuvert) fermerZoom();
+    if (e.key === 'ArrowLeft') { arreter(); pf.flipPrev(); } if (e.key === 'ArrowRight') { arreter(); pf.flipNext(); } });
+  // ---- la page sous le pointeur : son index et sa position à l'écran
+  function pageSous(x, y) {
+    var els = document.elementsFromPoint(x, y);
+    for (var k = 0; k < els.length; k++) { var pg = els[k].closest && els[k].closest('.fb-pg'); if (pg) {
+      var im = pg.querySelector('img'), r = im.getBoundingClientRect(), all = cadre.querySelectorAll('.fb-pg');
+      if (r.width < 20 || x < r.left || x > r.right || y < r.top || y > r.bottom) return null;
+      return {k: Array.prototype.indexOf.call(all, pg), r: r}; } }
+    return null; }
+  function lit() { try { return pf && pf.getState() === 'read'; } catch (e) { return true; } }
+  // ---- loupe (souris)
+  cadre.addEventListener('mouseenter', function () { survol = true; });
+  cadre.addEventListener('mouseleave', function () { survol = false; var lp = cadre.querySelector('.fb-loupe'); if (lp) lp.style.display = 'none'; });
+  cadre.addEventListener('mousemove', function (e) {
+    var lp = cadre.querySelector('.fb-loupe'); if (!lp) return;
+    var p = zoomOuvert || !lit() ? null : pageSous(e.clientX, e.clientY);
+    if (!p) { lp.style.display = 'none'; return; }
+    var c = cadre.getBoundingClientRect(), W = p.r.width * LOUPE, H = p.r.height * LOUPE, u = (e.clientX - p.r.left) / p.r.width, v = (e.clientY - p.r.top) / p.r.height;
+    lp.style.display = 'block'; lp.style.left = (e.clientX - c.left) + 'px'; lp.style.top = (e.clientY - c.top) + 'px';
+    lp.style.backgroundImage = 'url(' + HD(p.k) + ')'; lp.style.backgroundSize = W + 'px ' + H + 'px';
+    lp.style.backgroundPosition = (90 - u * W) + 'px ' + (90 - v * H) + 'px';
+  });
+  // ---- zoom x4 au clic : la zone visée reste sous le pointeur, puis le pointeur promène le zoom ; nouveau clic, Échap ou croix : on ferme
+  var z = null, dep = null;
+  function placer(cx, cy) { if (!z) return; var c = cadre.getBoundingClientRect(), r = z.r, W = r.width * X, H = r.height * X;
+    var u = Math.min(1, Math.max(0, (cx - r.left) / r.width)), v = Math.min(1, Math.max(0, (cy - r.top) / r.height));
+    var bx = (cx - c.left) - u * W, by = (cy - c.top) - v * H;
+    bx = Math.min(0, Math.max(c.width - W, bx)); by = Math.min(0, Math.max(c.height - H, by));
+    z.el.style.backgroundSize = W + 'px ' + H + 'px'; z.el.style.backgroundPosition = bx + 'px ' + by + 'px'; }
+  function ouvrirZoom(p, cx, cy) {
+    arreter(); zoomOuvert = true; var lp = cadre.querySelector('.fb-loupe'); if (lp) lp.style.display = 'none';
+    var el = document.createElement('div'); el.className = 'fb-zoom'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Page ' + (p.k + 1) + ', agrandie quatre fois');
+    el.innerHTML = '<button type="button" class="fb-zoom-x" aria-label="Fermer le zoom">&#215;</button>';
+    el.style.backgroundImage = 'url(' + HD(p.k) + ')'; cadre.appendChild(el);
+    z = {el: el, r: p.r, cx: cx, cy: cy}; placer(cx, cy);
+    el.querySelector('.fb-zoom-x').onclick = function (ev) { ev.stopPropagation(); fermerZoom(); };
+    el.addEventListener('mousemove', function (ev) { placer(ev.clientX, ev.clientY); });
+    el.addEventListener('mouseleave', function () { fermerZoom(); });
+    el.addEventListener('pointerdown', function (ev) { if (ev.pointerType !== 'mouse') { dep = {x: ev.clientX, y: ev.clientY, cx: z.cx, cy: z.cy, m: false}; } });
+    el.addEventListener('pointermove', function (ev) { if (!dep) return; var dx = ev.clientX - dep.x, dy = ev.clientY - dep.y; if (Math.hypot(dx, dy) > 6) dep.m = true;
+      z.cx = dep.cx - dx / X; z.cy = dep.cy - dy / X; placer(z.cx, z.cy); ev.preventDefault(); });
+    el.addEventListener('pointerup', function () { setTimeout(function () { dep = null; }, 0); });
+    el.addEventListener('click', function (ev) { if (ev.target.closest('.fb-zoom-x')) return; if (dep && dep.m) return; fermerZoom(); });
+  }
+  function fermerZoom() { if (z) { z.el.remove(); z = null; } zoomOuvert = false; }
+  var appui = null;
+  cadre.addEventListener('pointerdown', function (e) { if (!zoomOuvert) appui = {x: e.clientX, y: e.clientY}; });
+  cadre.addEventListener('pointerup', function (e) {
+    if (!appui || zoomOuvert) return; var a = appui; appui = null;
+    if (Math.hypot(e.clientX - a.x, e.clientY - a.y) > 6 || !lit()) return;
+    var bl = cadre.querySelector('.stf__block'), br = bl && bl.getBoundingClientRect(), R = pf.getBoundsRect(), sc = Math.sqrt(R.pageWidth * R.pageWidth + R.height * R.height) / 5;
+    if (br) { var bx = e.clientX - br.left - R.left, by = e.clientY - br.top - R.top; if ((bx < sc || bx > R.width - sc) && (by < sc || by > R.height - sc)) return; }   // coin : page-flip tourne la page
+    var p = pageSous(e.clientX, e.clientY); if (p) ouvrirZoom(p, e.clientX, e.clientY);
+  });
+  var t; addEventListener('resize', function () { clearTimeout(t); t = setTimeout(function () { if (pf && Math.abs(innerWidth - w0) > 80) { fermerZoom(); monter(); } }, 250); });
+  if ('IntersectionObserver' in window) new IntersectionObserver(function (e) { visible = e[0].isIntersecting; }, {threshold: 0.35}).observe(fb);
+  function demarrer() { monter(); setTimeout(lancer, 1500); }
+  if (window.St) demarrer(); else { var sc = document.createElement('script'); sc.src = 'exemple/page-flip.browser.js'; sc.onload = demarrer; document.head.appendChild(sc); }
 })();
 </script>
 <footer class="night">
