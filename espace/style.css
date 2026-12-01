@@ -1076,3 +1076,28 @@ details[open]>summary .ch-plie::after{content:"Refermer ▴"}
 .frise li.ici span{color:var(--ink);font-weight:600}
 .mot-fin{margin:28px auto 0;text-align:center;font-size:17px;color:var(--ink-soft);max-width:60ch}
 @media (max-width:520px){.accueil-espace .bienvenue{flex-direction:column;align-items:flex-start}.frise li{font-size:11.5px}}
+/* 01/12/2026 : feuilleter le livre validé (feuilleter.js) */
+body.feuil-ouvert{overflow:hidden}
+.feuil{position:fixed;inset:0;z-index:60;background:#2b2520;color:#f6efe2;display:flex;flex-direction:column}
+.feuil-barre{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 14px;background:#1f1a16;border-bottom:1px solid #3d342c}
+.feuil-titre{font-family:var(--f-display);font-size:18px;font-weight:600;flex:1 1 200px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.feuil-nav,.feuil-outils{display:flex;align-items:center;gap:6px}
+.feuil button{background:#3a312a;color:#f6efe2;border:1px solid #574a3f;border-radius:8px;min-width:40px;height:40px;padding:0 10px;font:inherit;font-size:17px;cursor:pointer}
+.feuil button:hover{border-color:var(--accent-2)}
+.feuil button[aria-pressed=true]{background:var(--accent-2);color:#2b2520;border-color:var(--accent-2);font-weight:700}
+.feuil-z{display:inline-flex;gap:4px}
+.feuil-zlab{font-size:14px;opacity:.8}
+.feuil-curseur{width:clamp(90px,18vw,220px);accent-color:var(--accent-2)}
+.feuil-num{font-size:15px;min-width:150px;text-align:center;opacity:.9}
+.feuil-x{margin-left:6px}
+.feuil-scene{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:8px 12px}
+.feuil-cadre{position:relative}
+.feuil-pg{background:#fffdf8}
+.feuil-pg img{width:100%;height:100%;object-fit:contain;display:block;user-select:none;-webkit-user-drag:none}
+.feuil-loupe{position:absolute;width:180px;height:180px;margin:-90px 0 0 -90px;border-radius:50%;border:3px solid #fff;box-shadow:0 6px 24px rgba(0,0,0,.45);background-repeat:no-repeat;pointer-events:none;display:none;z-index:5;cursor:zoom-in}
+.feuil-cadre{cursor:zoom-in}
+.feuil-zoom{position:absolute;inset:0;z-index:6;background-color:#fffdf8;background-repeat:no-repeat;cursor:zoom-out;touch-action:none;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+.feuil-zx{position:absolute;top:8px;right:8px}
+.feuil-aide{margin:0;padding:6px 12px 10px;text-align:center;font-size:14px;opacity:.75}
+@media (max-width:700px){.feuil-zlab,.feuil-aide{display:none}.feuil-num{min-width:0;font-size:13px}.feuil-titre{flex-basis:100%}}
+@media (hover:none){.feuil-loupe{display:none!important}}

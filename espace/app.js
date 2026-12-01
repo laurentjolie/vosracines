@@ -474,7 +474,7 @@ async function accueil() {
     ${params.get('exemplaires') === 'merci' ? '<p class="etat-livre valide">Merci, votre commande d’exemplaires est bien reçue. Vous recevez une confirmation par e-mail, puis le lien de suivi dès l’expédition.</p>' : ''}
     ${metas.length ? `<div class="grille">${metas.map(m => `<article class="livre"><h2>${esc(m.titre)}</h2><p class="st">${esc(m.sous_titre || '')}</p>${frise(m)}
       <div class="chiffres"><div><b>${m.n_ancetres || 0}</b><span>ancêtres</span></div><div><b>${m.n_personnes || 0}</b><span>personnes</span></div><div><b>${m.generations || 0}</b><span>générations</span></div></div>
-      <div class="rangee"><button class="btn btn-1" data-o="${esc(m.id)}">Ouvrir l’arbre</button>${!vuComme ? `<button class="btn" data-partager="${esc(m.id)}">Partager l’arbre</button>` : ''}${accesLivre(m) ? `<button class="btn btn-2" data-livre="${esc(m.id)}">${ICONE_LIVRE}${libLivre(m)}</button>` : ''}${pdfPret(m) ? `<button class="btn btn-1" data-pdf="${esc(m.id)}">Télécharger le livre (PDF)</button>` : ''}</div>
+      <div class="rangee"><button class="btn btn-1" data-o="${esc(m.id)}">Ouvrir l’arbre</button>${!vuComme ? `<button class="btn" data-partager="${esc(m.id)}">Partager l’arbre</button>` : ''}${accesLivre(m) ? `<button class="btn btn-2" data-livre="${esc(m.id)}">${ICONE_LIVRE}${libLivre(m)}</button>` : ''}${pdfPret(m) && m.livre.pages > 0 ? `<button class="btn btn-1" data-feuil="${esc(m.id)}">${ICONE_LIVRE}Feuilleter mon livre</button>` : ''}${pdfPret(m) ? `<button class="btn btn-1" data-pdf="${esc(m.id)}">Télécharger le livre (PDF)</button>` : ''}</div>
       ${accesLivre(m) && ouEnEst(m) ? `<p class="etat-livre">${esc(ouEnEst(m))}</p>` : ''}
       ${m.validation ? `<p class="maj">Validé pour l’impression le ${esc(dateFr(m.validation.quand))}.</p>` : ''}
       ${pdfPret(m) && !vuComme ? blocExemplaires(m) : ''}
@@ -486,6 +486,8 @@ async function accueil() {
   $app.querySelectorAll('[data-o]').forEach(b => b.onclick = () => ouvrirArbre(b.dataset.o, 'client'));
   $app.querySelectorAll('[data-livre]').forEach(b => b.onclick = () => livre(metas.find(m => m.id === b.dataset.livre), false));
   $app.querySelectorAll('[data-pdf]').forEach(b => b.onclick = () => telechargerPdf(metas.find(m => m.id === b.dataset.pdf), S, b));
+  $app.querySelectorAll('[data-feuil]').forEach(b => b.onclick = async () => { const m = metas.find(x => x.id === b.dataset.feuil);
+    const {ouvrirFeuilleter} = await import('./feuilleter.js'); ouvrirFeuilleter(m, S, {pdf: bt => telechargerPdf(m, S, bt)}); });
   $app.querySelectorAll('[data-exemplaires]').forEach(b => b.onclick = () => { const m = metas.find(x => x.id === b.dataset.exemplaires);
     location.href = LIEN_EXEMPLAIRES + '?client_reference_id=' + encodeURIComponent('ex-' + m.id) + '&prefilled_email=' + encodeURIComponent(U.email || '') + '&locale=fr'; });
   $app.querySelectorAll('[data-partager]').forEach(b => b.onclick = () => pagePartage(metas.find(m => m.id === b.dataset.partager)));
