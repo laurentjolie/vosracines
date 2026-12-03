@@ -93,6 +93,8 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
   const admin = !!opt.admin;
   const L = meta.livre || {}, etape = L.etape || '';
   const tactile = () => matchMedia('(pointer:coarse)').matches;
+  // 03/12/2026 (Laurent : « pourquoi me parle-t-on d'image 7.1 que je ne vois pas ? ») : « 7.1 » est un nom interne ; on dit « Page 7, image 1 »
+  const libImage = ref => { const [pg, i] = String(ref).split('.'); return i ? `Page ${pg}, image ${i}` : `Image ${ref}`; };
   let retours = [], courante = Math.min(Math.max(0, opt.planche | 0), PL.length - 1), ref = null, C = null, pageMot = 0;
   // 28/11/2026 (Laurent) : la double page, le zoom et le commentaire en cours survivent au rafraîchissement de la page.
   let luT = 0, luN = -1; const noterVue = () => { if (!S.lu || admin || courante === luN) return; const t = Date.now(); if (t - luT < 4000) { clearTimeout(noterVue.k); noterVue.k = setTimeout(noterVue, 4000); return; } luT = t; luN = courante; S.lu(meta.id, 'relire', courante, PL.length); };
@@ -154,7 +156,7 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
     div.style.aspectRatio = `${p.w}/${p.h}`; div.querySelector('.pg-num')?.remove();
     const m = modele(n, p); modeles.set(n, m);
     div.insertAdjacentHTML('afterbegin', `<img src="${p.i}" alt="Page ${n}" draggable="false"><div class="pg-texte">${m.lignes.map(l =>
-      `<span data-i="${l.i}" style="left:${l.x * 100}%;top:${l.y * 100}%;font-size:${l.fs}cqw;transform:scaleX(${l.sx.toFixed(3)})">${esc(l.t)}</span>`).join(' ')}</div>${(p.im || []).map(([x, y, w, h, nom]) => `<button class="pg-img" data-img="${esc(nom)}" style="left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${h * 100}%" aria-label="Image ${esc(nom)} : la commenter"><span>Image ${esc(nom)}</span></button>`).join('')}${liensSommaire(p)}`);
+      `<span data-i="${l.i}" style="left:${l.x * 100}%;top:${l.y * 100}%;font-size:${l.fs}cqw;transform:scaleX(${l.sx.toFixed(3)})">${esc(l.t)}</span>`).join(' ')}</div>${(p.im || []).map(([x, y, w, h, nom]) => `<button class="pg-img" data-img="${esc(nom)}" style="left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${h * 100}%" aria-label="${esc(libImage(nom))} : la commenter"><span>Commenter cette image</span></button>`).join('')}${liensSommaire(p)}`);
     div.querySelectorAll('[data-sommaire]').forEach(b => b.onclick = e => { e.stopPropagation(); aller(+b.dataset.sommaire); });
     majPage(n); if (n === pageMot) majBlocMot();
   }
@@ -259,7 +261,7 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
   function poserRef(r) {
     ref = r;
     refEl.hidden = !r;
-    refEl.innerHTML = r ? `<span>${r.ref ? `Image ${esc(r.ref)}` : `Page ${r.page}`}${r.citation ? ` : « ${esc(r.citation.slice(0, 220))}${r.citation.length > 220 ? '…' : ''} »` : ''}</span><button type="button" aria-label="Retirer la référence">×</button>` : '';
+    refEl.innerHTML = r ? `<span>${r.ref ? esc(libImage(r.ref)) : `Page ${r.page}`}${r.citation ? ` : « ${esc(r.citation.slice(0, 220))}${r.citation.length > 220 ? '…' : ''} »` : ''}</span><button type="button" aria-label="Retirer la référence">×</button>` : '';
     if (r) refEl.querySelector('button').onclick = () => poserRef(null);
   }
   function selectionCourante() {
@@ -306,7 +308,7 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
   function carte(r) {
     const quand = r.cree ? new Date(r.cree).toLocaleDateString('fr-FR', {day: 'numeric', month: 'long'}) : '';
     return `<article class="rl-com ${r.statut === 'fait' ? 'fait' : ''}" data-r="${esc(r.id)}">
-      <p class="rl-com-ref">${r.genre && r.genre !== 'correction' ? `<span class="rl-badge ${esc(r.genre)}">${esc(GLIB[r.genre] || '')}</span> ` : ''}<button class="btn-lien" data-aller="${r.page}">${r.ref ? `Image ${esc(r.ref)}` : `Page ${r.page}`}</button>${r.citation ? ` : « ${esc(r.citation.length > 260 ? r.citation.slice(0, 260) + '…' : r.citation)} »` : ''}</p>
+      <p class="rl-com-ref">${r.genre && r.genre !== 'correction' ? `<span class="rl-badge ${esc(r.genre)}">${esc(GLIB[r.genre] || '')}</span> ` : ''}<button class="btn-lien" data-aller="${r.page}">${r.ref ? esc(libImage(r.ref)) : `Page ${r.page}`}</button>${r.citation ? ` : « ${esc(r.citation.length > 260 ? r.citation.slice(0, 260) + '…' : r.citation)} »` : ''}</p>
       <p class="rl-com-txt">${esc(r.texte)}</p>
       <p class="petit">${etiquette(r)} ${admin ? esc(r.auteur) + ' · ' : ''}${esc(quand)}</p>
       ${r.statut === 'fait' && r.pas_retenu ? `<p class="rl-com-rep"><b>Pourquoi :</b> ${esc(r.pas_retenu)}</p>` : ''}
