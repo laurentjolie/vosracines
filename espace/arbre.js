@@ -117,6 +117,7 @@ export function creerArbre(racineEl, data, opt = {}) {
     <p class="leg-titre">Les personnes bien documentées</p><ul><li><span class="sw pepite-sw"></span><span>Halo doré : une personne sur qui on en sait davantage (guerre, décoration, presse, justice, voyage, histoire de famille)</span></li></ul>
     <p class="leg-titre">Les traits entre parents et enfants</p>
     <ul>${['acte','piste','hypothese','famille'].map(n => `<li><svg width="44" height="10" aria-hidden="true"><path d="M2 5 H42" stroke="var(--ink-soft)" stroke-width="${LIEN[n].w}" stroke-linecap="round" ${LIEN[n].d ? `stroke-dasharray="${LIEN[n].d}"` : ''}/></svg><span>${LIEN[n].lib}</span></li>`).join('')}</ul></div></div>
+  <div class="flottant carte-leg" hidden aria-label="Couleurs des points de la carte">${['l1','l2','l3','l4'].map((l, i) => `<span><i style="background:var(--${l})"></i>${esc(nomLignee(i).replace(/^.*: /, ''))}</span>`).join('')}<span class="cl-aide"><i class="cl-rond"></i>plus le cercle est grand, plus il y a d’actes ; un chiffre réunit des lieux proches, zoomez pour les séparer</span></div>
   <label class="flottant carte-pistes" hidden><input type="checkbox" checked> Afficher aussi les pistes <small>(lieux sans acte)</small></label>
   <aside class="fiche" hidden aria-label="Fiche de la personne"></aside>`;
   const vue = racineEl.querySelector('.vue'), scene = racineEl.querySelector('.scene'), svg = scene.querySelector('svg'),
@@ -125,7 +126,9 @@ export function creerArbre(racineEl, data, opt = {}) {
   function nomLignee(i) {
     const s = 4 + i, x = Object.values(P).find(p => p.sosa && p.sosa.includes(s));
     const role = ['Grand-père paternel', 'Grand-mère paternelle', 'Grand-père maternel', 'Grand-mère maternelle'][i];
-    return x && x.n ? `${role} : les ${x.n.charAt(0) + x.n.slice(1).toLowerCase()}` : role;
+    // 03/12/2026 : « De jacquelin-dulphé » devenait « de Jacquelin-Dulphé » : majuscule à chaque partie du nom, particule en minuscule
+    const nom = x && x.n ? x.n.toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (t, a, b) => a + b.toUpperCase()).replace(/^(De|Du|Des|D’|D') ?/, t => t.toLowerCase()) : '';
+    return nom ? `${role} : les ${nom}` : role;
   }
 
   // ---------- disposition ----------
@@ -225,6 +228,7 @@ export function creerArbre(racineEl, data, opt = {}) {
     finirDecor(); vusCles = {}; bornes = null; positions = {}; secteurs = []; friseInfo = null; if (typeof majPeriode === 'function' && mode !== 'frise') perEl.hidden = true;
     vue.dataset.mode = mode;
     if (mode !== 'carte' && k > 2) k = 1;   // on quitte la carte après un zoom profond : les autres formes ne dépassent pas 2
+    { const cl = racineEl.querySelector('.carte-leg'); if (cl) cl.hidden = mode !== 'carte'; }
     { const cp = racineEl.querySelector('.carte-pistes'); if (cp) { cp.hidden = mode !== 'carte'; const x = cp.querySelector('input'); x.checked = pistesCarte; x.onchange = () => { pistesCarte = x.checked; try { localStorage.setItem('vr-carte-pistes', pistesCarte ? '1' : '0'); } catch (er) {} dessiner(); }; } }
     if (mode === 'roue') dessinerRoue(); else if (mode === 'frise') dessinerFrise(); else if (mode === 'carte') dessinerCarte(); else dessinerArbre();
     majFil();
@@ -372,6 +376,8 @@ export function creerArbre(racineEl, data, opt = {}) {
   const proj = ([lon, lat]) => [mercX(lon) - OX, mercY(lat) - OY];
   const [FX, FY] = proj([BBF[0], BBF[3]]), FW = mercX(BBF[2]) - mercX(BBF[0]), FH = mercY(BBF[1]) - mercY(BBF[3]);
   const KPT = 1.5;            // les points grandissent avec la carte jusqu'à k = KPT, puis gardent leur taille à l'écran
+  // 03/12/2026 (Laurent : « des points plus gros ») : en vue large, les points ne rapetissent plus en dessous de 0,7 fois leur taille
+  const mPt = () => Math.min(Math.max(k, 0.7), KPT);
   const ZMAX = 17;            // zoom le plus fort de la carte (niveau de tuiles) : la rue et ses numéros
   const ZT = [8.5, 9.5];      // le fond de plan apparaît entre ces deux niveaux (fondu), au-delà de l'échelle d'une région
   const ZRELIEF = [10, 12];   // le relief (une image, floue de près) s'efface entre ces deux niveaux, sous les tuiles
@@ -555,7 +561,10 @@ export function creerArbre(racineEl, data, opt = {}) {
     let html = '', pts = [];
     for (const L of Object.values(lieuxVus)) {
       const n = L.gens.size, [cx, cy] = L.c, nom = nomLieu(Object.keys(L.noms).sort((a, b) => a.length - b.length)[0]);
-      L.nom = nom; L.r = Math.round(Math.max(9, 7 + 4.2 * Math.sqrt(L.dots.length)));
+      // 03/12/2026 (Laurent : « les points plus gros là où il y a les actes ») : le cercle grandit avec les personnes ET les actes du lieu
+      L.na = new Set([...L.gens.values()].flat().filter(e => e.reg != null && R[e.reg]).map(e => e.reg)).size;
+      L.nom = nom; L.r = rayonLieu(L.dots.length, L.na);
+      L.lg = {}; for (const it of L.dots) { const l = lignee(P[it.id]); const c = l && l !== 'ego' ? l : 'ego'; L.lg[c] = (L.lg[c] || 0) + 1; }
       // 29/11/2026 : la place exacte du lieu passe par une transformation (--ex, --ey : le reste au pixel près), jamais par la mise
       // en page, qui arrondit ; l'écart de chaque personne autour du lieu (--dx, --dy) et la taille des points suivent --kc,
       // pour qu'au zoom fort le lieu reste un petit groupe de points posé exactement sur sa mairie.
@@ -563,20 +572,82 @@ export function creerArbre(racineEl, data, opt = {}) {
       const ou = `data-cx="${cx}" data-cy="${cy}"`;
       L.dots.sort((a, b) => a.g - b.g).forEach((it, i) => {   // les personnes en tournesol autour du lieu
         const a = i * 2.39996, r = i ? 6.2 * Math.sqrt(i) : 0;
-        html += carteHTML(it.id, 0, 0, 'c', {g: it.g, w: 12, h: 12, fs: 1, css: `--dx:${(r * Math.cos(a)).toFixed(2)}px;--dy:${(r * Math.sin(a)).toFixed(2)}px`, attr: `${ou} data-d="6"`}, cle(it.id));
+        html += carteHTML(it.id, 0, 0, 'c', {g: it.g, w: 12, h: 12, fs: 1, css: `--dx:${(r * Math.cos(a)).toFixed(2)}px;--dy:${(r * Math.sin(a)).toFixed(2)}px`, attr: `${ou} data-d="6" data-lk="${esc(L.k)}"`}, cle(it.id));
         if (!positions[it.id]) positions[it.id] = {x: cx - 6, y: cy - 6, w: 12, h: 12, cx, cy};
       });
-      html += `<button class="lieu-pt${n >= 3 ? ' grand' : ''}" data-lieu="${esc(L.k)}" ${ou} style="--r:${L.r}px" aria-label="${esc(nom)} : ${n} personne${n > 1 ? 's' : ''}" title="${esc(nom)} (${n})"><span>${esc(nom)}</span></button>`;
+      html += `<button class="lieu-pt${n >= 3 ? ' grand' : ''}" data-lieu="${esc(L.k)}" ${ou} style="--r:${L.r}px" aria-label="${esc(nom)} : ${n} personne${n > 1 ? 's' : ''}${L.na ? `, ${L.na} acte${L.na > 1 ? 's' : ''}` : ''}" title="${esc(nom)} (${n} personne${n > 1 ? 's' : ''}${L.na ? `, ${L.na} acte${L.na > 1 ? 's' : ''}` : ''})"><span>${esc(nom)}</span></button>`;
       pts.push([cx, cy]);
     }
     if (!pts.length) { svg.innerHTML = ''; cartesEl.innerHTML = '<p class="frise-vide">Aucun lieu situé sur la carte pour ces personnes.</p>'; bornes = {x0: -200, x1: 200, y0: -60, y1: 60}; return; }
     if (sans) html += `<p class="frise-note carte-note" data-cx="${Math.min(...pts.map(p => p[0]))}" data-cy="${Math.max(...pts.map(p => p[1])) + 40}">${sans} personne${sans > 1 ? 's' : ''} sans lieu connu ${sans > 1 ? 'ne figurent' : 'ne figure'} pas sur la carte.</p>`;
     svg.innerHTML = `<g class="carte-fond" transform="scale(${kb})">${fondSVG()}</g>`;
     cartesEl.innerHTML = html; cartesEl.querySelectorAll('[data-cx]').forEach(poserPoint);
+    for (const L of Object.values(lieuxVus)) { L.el = cartesEl.querySelector(`.lieu-pt[data-lieu="${CSS.escape(L.k)}"]`); L.pts = [...cartesEl.querySelectorAll(`[data-lk="${CSS.escape(L.k)}"]`)]; }
+    grpK = 0;
     const dedans = pts.filter(([x, y]) => x >= proj([-15, 0])[0] && x <= proj([40, 0])[0] && y >= proj([0, 62])[1] && y <= proj([0, 30])[1]);   // le cadrage ignore les lieux lointains (Antilles, Amérique)
     const xs = (dedans.length ? dedans : pts).map(p => p[0]), ys = (dedans.length ? dedans : pts).map(p => p[1]), m = 90;
     bornes = {x0: Math.min(...xs) - m, x1: Math.max(...xs) + m, y0: Math.min(...ys) - m, y1: Math.max(...ys) + m};
     chargerFond();
+  }
+  // 03/12/2026 (Laurent : « regroupés, mais c'est quand on zoome qu'ils se séparent ») : à chaque zoom, les lieux dont les cercles
+  // se chevauchent à l'écran se réunissent en une seule bulle (le total des personnes, les couleurs des lignées en camembert) ;
+  // un clic sur la bulle zoome sur ses lieux, qui se séparent. Calcul à l'écran : distance × k contre rayons × min(k, KPT).
+  const rayonLieu = (n, na) => Math.round(Math.min(32, Math.max(8, 6 + 2.6 * Math.sqrt(n) + 2.4 * Math.sqrt(na))));
+  let grpK = 0, groupes = [];
+  function regrouper() {
+    if (mode !== 'carte') return;
+    if (grpK && Math.abs(Math.log(k / grpK)) < 0.015) return; grpK = k;
+    const m = mPt(), Ls = Object.values(lieuxVus).filter(L => L.el).sort((a, b) => (b.dots.length + b.na) - (a.dots.length + a.na));
+    const pris = new Set(); groupes = [];
+    const ZSEUL = 11;   // à l'échelle de la commune et au-delà, plus de bulle : chaque lieu est à sa place
+    for (const L of Ls) {
+      if (zVue() >= ZSEUL) { groupes.push({m: [L], x: L.c[0], y: L.c[1], n: L.dots.length, na: L.na, r: L.r}); continue; }
+      if (pris.has(L)) continue; pris.add(L);
+      const g = {m: [L], x: L.c[0], y: L.c[1], n: L.dots.length, na: L.na, r: L.r};
+      for (let encore = true; encore;) {
+        encore = false;
+        for (const M of Ls) {
+          if (pris.has(M) || Math.hypot(M.c[0] - g.x, M.c[1] - g.y) * k >= (g.r + M.r) * m * 1.05) continue;
+          pris.add(M); g.m.push(M); encore = true;
+          const w = g.m.map(z => z.dots.length + z.na + 1), W = w.reduce((a, b) => a + b, 0);
+          g.x = g.m.reduce((a, z, i) => a + z.c[0] * w[i], 0) / W; g.y = g.m.reduce((a, z, i) => a + z.c[1] * w[i], 0) / W;
+          g.n += M.dots.length; g.na += M.na; g.r = rayonLieu(g.n, g.na);
+        }
+      }
+      groupes.push(g);
+    }
+    // deux bulles qui ont grossi peuvent encore se chevaucher : on les fond jusqu'à ce qu'aucune ne recouvre l'autre
+    for (let fondu = zVue() < ZSEUL; fondu;) {
+      fondu = false;
+      for (let i = 0; i < groupes.length && !fondu; i++) for (let j = i + 1; j < groupes.length && !fondu; j++) {
+        const a = groupes[i], b = groupes[j];
+        if (Math.hypot(a.x - b.x, a.y - b.y) * k >= (a.r + b.r) * m * 1.05) continue;
+        const wa = a.n + a.na + a.m.length, wb = b.n + b.na + b.m.length;
+        a.x = (a.x * wa + b.x * wb) / (wa + wb); a.y = (a.y * wa + b.y * wb) / (wa + wb);
+        a.m.push(...b.m); a.n += b.n; a.na += b.na; a.r = rayonLieu(a.n, a.na); groupes.splice(j, 1); fondu = true;
+      }
+    }
+    cartesEl.querySelectorAll('.lieu-grp').forEach(b => b.remove());
+    let html = '';
+    groupes.forEach((g, i) => {
+      const seul = g.m.length === 1;
+      for (const L of g.m) { L.el.hidden = !seul; L.pts.forEach(p => p.classList.toggle('grp-cache', !seul)); }
+      if (seul) return;
+      const lg = {}; g.m.forEach(L => Object.entries(L.lg).forEach(([c, v]) => lg[c] = (lg[c] || 0) + v));
+      let a = 0; const tot = Object.values(lg).reduce((x, y) => x + y, 0) || 1;
+      const parts = ['l1', 'l2', 'l3', 'l4', 'ego'].filter(c => lg[c]).map(c => { const d = a; a += lg[c] / tot * 100; return `var(--${c === 'ego' ? 'accent' : c}) ${d.toFixed(1)}% ${a.toFixed(1)}%`; });
+      const noms = g.m.map(L => L.nom), lib = `${noms[0]} et ${noms.length - 1} autre${noms.length > 2 ? 's' : ''} lieu${noms.length > 2 ? 'x' : ''} : ${g.n} personne${g.n > 1 ? 's' : ''}${g.na ? `, ${g.na} acte${g.na > 1 ? 's' : ''}` : ''}`;
+      html += `<button class="lieu-grp" data-grp="${i}" data-cx="${g.x}" data-cy="${g.y}" style="--r:${g.r}px;--pie:conic-gradient(${parts.join(',')})" aria-label="${esc(lib)}. Zoomer pour les séparer." title="${esc(noms.slice(0, 6).join(', ') + (noms.length > 6 ? '…' : ''))}"><b>${g.n}</b>${g.n >= 5 ? `<span>${esc(noms[0])} +${noms.length - 1}</span>` : ''}</button>`;
+    });
+    if (html) { cartesEl.insertAdjacentHTML('beforeend', html); cartesEl.querySelectorAll('.lieu-grp').forEach(poserPoint); }
+  }
+  function ouvrirGroupe(i) {
+    const g = groupes[i]; if (!g) return;
+    const xs = g.m.map(L => L.c[0]), ys = g.m.map(L => L.c[1]), r = vue.getBoundingClientRect();
+    const bw = Math.max(...xs) - Math.min(...xs) || 1, bh = Math.max(...ys) - Math.min(...ys) || 1;
+    const cible = Math.max(k * 1.8, Math.min(kmax(), k * 4, (r.width - 200) / bw, (r.height - 260) / bh));   // par paliers : on reclique si besoin
+    arreterGlisse(); tx = r.width / 2 - (Math.min(...xs) + bw / 2) * k; ty = r.height / 2 - (Math.min(...ys) + bh / 2) * k; appliquer();
+    zoomDoux(cible / k);
   }
   function ouvrirLieu(k0) {
     const L = lieuxVus[k0]; if (!L) return;
@@ -811,10 +882,10 @@ export function creerArbre(racineEl, data, opt = {}) {
     vue.classList.toggle('compact', mode === 'arbre' && k < 0.5);
     // 29/11/2026 : sur la carte, au-delà de k = KPT les points, les cercles et les noms des lieux gardent leur taille à l'écran
     // (--kc compense le zoom), les traits du fond restent fins (--ks) et le relief s'efface sous le fond de plan (--of).
-    const m = mode === 'carte' ? Math.min(k, KPT) : k;
+    const m = mode === 'carte' ? mPt() : k;
     majAxe(); scene.style.setProperty('--ki', String(Math.min(3, 1 / m)));
     scene.style.setProperty('--kc', String(m * kb / k)); scene.style.setProperty('--ks', String(Math.min(1, 1 / k)));
-    majDetail(); majTuiles(profond); majRelief();
+    regrouper(); majDetail(); majTuiles(profond); majRelief();
     try { localStorage.setItem('vr-vue-' + data.id, JSON.stringify({tx, ty, k, focus})); } catch (e) {}
   }
   const kmax = () => (mode === 'carte' ? 2 ** (ZMAX - Z0) : 2);
@@ -909,6 +980,7 @@ export function creerArbre(racineEl, data, opt = {}) {
   }, {passive: false});
   vue.addEventListener('click', e => {
     if (bouge) { bouge = false; return; }
+    const gp = e.target.closest('[data-grp]'); if (gp) { ouvrirGroupe(+gp.dataset.grp); return; }
     const lp = e.target.closest('[data-lieu]'); if (lp) { ouvrirLieu(lp.dataset.lieu); return; }
     const li = e.target.closest('[data-lien]'); if (li) { ouvrirLien(li.dataset.lien); return; }
     const pl = e.target.closest('[data-plus]');
@@ -918,7 +990,7 @@ export function creerArbre(racineEl, data, opt = {}) {
   vue.addEventListener('dblclick', e => {
     const c = e.target.closest('.carte[data-id]'); if (c) { recentrer(c.dataset.id); return; }
     // 29/11/2026 : sur la carte, un double-clic sur le fond rapproche d'un niveau, comme sur une carte en ligne
-    if (mode === 'carte' && !e.target.closest('[data-lieu]')) { const r = vue.getBoundingClientRect(); zoomDoux(2, e.clientX - r.left, e.clientY - r.top); }
+    if (mode === 'carte' && !e.target.closest('[data-lieu],[data-grp]')) { const r = vue.getBoundingClientRect(); zoomDoux(2, e.clientX - r.left, e.clientY - r.top); }
   });
   racineEl.querySelector('.zoom').addEventListener('click', e => {
     const a = e.target.closest('button')?.dataset.a;

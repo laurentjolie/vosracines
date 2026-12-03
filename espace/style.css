@@ -1101,3 +1101,17 @@ body.feuil-ouvert{overflow:hidden}
 .feuil-aide{margin:0;padding:6px 12px 10px;text-align:center;font-size:14px;opacity:.75}
 @media (max-width:700px){.feuil-zlab,.feuil-aide{display:none}.feuil-num{min-width:0;font-size:13px}.feuil-titre{flex-basis:100%}}
 @media (hover:none){.feuil-loupe{display:none!important}}
+
+/* 03/12/2026 (Laurent) : sur la carte, lieux proches réunis en une bulle qui se sépare au zoom ; légende fixe des couleurs */
+.carte.c.grp-cache{display:none}
+.lieu-grp{position:absolute;width:calc(var(--r) * 2);height:calc(var(--r) * 2);margin:calc(var(--r) * -1) 0 0 calc(var(--r) * -1);border-radius:50%;border:2px solid var(--paper);background:var(--pie);box-shadow:0 1px 4px rgba(46,33,23,.35);padding:0;cursor:zoom-in;translate:var(--ex,0px) var(--ey,0px);scale:var(--kc,1);display:grid;place-items:center}
+.lieu-grp b{font:700 calc(13px * var(--ki,1)) var(--f-ui);color:#fff;text-shadow:0 0 3px rgba(0,0,0,.7),0 0 2px rgba(0,0,0,.6);pointer-events:none}
+.lieu-grp span{position:absolute;left:50%;top:100%;transform:translateX(-50%);margin-top:2px;white-space:nowrap;font:600 calc(12px * var(--ki,1)) var(--f-ui);color:var(--ink);text-shadow:0 0 3px var(--bg),0 0 3px var(--bg),0 0 2px var(--bg);pointer-events:none}
+.lieu-grp:hover{box-shadow:0 0 0 2px var(--accent),0 1px 4px rgba(46,33,23,.35)}
+.carte-leg{right:12px;top:176px;max-width:250px;padding:8px 12px;font-size:13px;display:flex;flex-direction:column;gap:4px;pointer-events:none}
+.carte-leg[hidden]{display:none}
+.carte-leg span{display:flex;align-items:center;gap:8px}
+.carte-leg i{width:12px;height:12px;border-radius:50%;flex:none;border:1.5px solid var(--paper);box-shadow:0 0 0 1px rgba(46,33,23,.2)}
+.carte-leg .cl-aide{color:var(--ink-soft);font-size:12px;align-items:flex-start;margin-top:2px}
+.carte-leg .cl-rond{width:14px;height:14px;background:rgba(255,252,245,.25);border:1.5px solid rgba(90,58,34,.45);box-shadow:none;margin-top:1px}
+@media (max-width:719px){.carte-leg{top:180px;right:12px;max-width:150px;font-size:12px;padding:6px 10px;gap:2px}.carte-leg .cl-aide{display:none}}
