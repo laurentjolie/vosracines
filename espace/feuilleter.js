@@ -35,6 +35,7 @@ export async function ouvrirFeuilleter(meta, S, opts = {}) {
     <div class="feuil-scene"><div class="feuil-cadre"><div class="feuil-livre">${Array.from({length: N}, (_, k) => `<div class="feuil-pg"><img alt="Page ${k + 1}" data-n="${k + 1}"></div>`).join('')}</div></div></div>
     <p class="feuil-aide">Glissez un coin de page ou utilisez les flèches. Survolez une page pour la loupe, cliquez pour zoomer.</p>`;
   document.body.appendChild(el); document.body.classList.add('feuil-ouvert');
+  try { window.vrMesure && window.vrMesure('feuilleter_ouvert', {arbre: meta.id, pages: N}); } catch (e) {}
   const cadre = el.querySelector('.feuil-cadre'), num = el.querySelector('.feuil-num'), curseur = el.querySelector('.feuil-curseur');
   let X = 3, pf = null, zoomOuvert = false, z = null;
   const imgs = [...el.querySelectorAll('.feuil-pg img')], hd = {};
@@ -95,6 +96,7 @@ export async function ouvrirFeuilleter(meta, S, opts = {}) {
   let dep = null;
   function ouvrirZoom(p, cx, cy) {
     zoomOuvert = true; const lp = cadre.querySelector('.feuil-loupe'); if (lp) lp.style.display = 'none';
+    try { window.vrMesure && window.vrMesure('feuilleter_zoom', {arbre: meta.id, page: p.k + 1, x: X}); } catch (e) {}
     const zz = document.createElement('div'); zz.className = 'feuil-zoom'; zz.innerHTML = '<button type="button" class="feuil-zx" aria-label="Fermer le zoom">✕</button>';
     zz.style.backgroundImage = `url(${p.src})`; cadre.appendChild(zz); z = {el: zz, r: p.r, cx, cy}; placer(cx, cy);
     zz.querySelector('.feuil-zx').onclick = ev => { ev.stopPropagation(); fermerZoom(); };

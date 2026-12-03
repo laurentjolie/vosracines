@@ -353,6 +353,7 @@ dialog.loupe button{display:inline-block;margin:0;min-height:48px;padding:0 22px
 .carte-lignees figcaption{color:var(--ink-soft)}
 @media (max-width:820px){.hero-livre p.sub{font-size:17px}.fb-loupe{display:none!important}}
 </style>
+<script src="mesure.js?v=1" defer></script>
 </head><body>
 <a class="bandeau-noel" href="#offrir" id="lien-noel">Noël : offrez l’histoire de leur famille. La carte cadeau tout de suite, sous le sapin ; le livre ensuite. <u>Offrir</u></a>
 <div class="night">
@@ -575,7 +576,8 @@ dialog.loupe button{display:inline-block;margin:0;min-height:48px;padding:0 22px
   var pf = null, ici = 0, w0 = 0, N = 60, X = 3, LOUPE = 2.5, HD = function (k) { return 'exemple/pages-hd/p-' + String(k + 1).padStart(2, '0') + '.jpg'; };
   var calme = matchMedia('(prefers-reduced-motion: reduce)').matches, auto = !calme, survol = false, focus = false, visible = true, minuteur = null, zoomOuvert = false;
   function voir(i) { cadre.querySelectorAll('img[data-src]').forEach(function (im, k) { if (k >= i - 2 && k <= i + 6 && !im.src) im.src = im.getAttribute('data-src'); }); }
-  function maj() { var i = pf.getCurrentPageIndex(); ici = i; voir(i);
+  var vuesMain = {}; function maj() { var i = pf.getCurrentPageIndex(); ici = i; voir(i);
+    if (!auto || survol) { try { if (!vuesMain[i]) { vuesMain[i] = 1; window.vrMesure && window.vrMesure('exemple_page', {page: i + 1}); } } catch (e) {} }
     num.textContent = i === 0 ? 'Couverture' : i >= N - 1 ? 'Quatrième de couverture' : (pf.getOrientation() === 'landscape' && i + 1 < N - 1 ? 'Pages ' + (i + 1) + ' et ' + (i + 2) + ' sur ' + N : 'Page ' + (i + 1) + ' sur ' + N);
     fb.querySelectorAll('.fb-g').forEach(function (b) { b.disabled = i === 0; }); fb.querySelectorAll('.fb-d').forEach(function (b) { b.disabled = i >= N - 1; }); }
   // ---- pages qui tournent seules
@@ -644,6 +646,7 @@ dialog.loupe button{display:inline-block;margin:0;min-height:48px;padding:0 22px
     z.el.style.backgroundSize = W + 'px ' + H + 'px'; z.el.style.backgroundPosition = bx + 'px ' + by + 'px'; }
   function ouvrirZoom(p, cx, cy) {
     arreter(); zoomOuvert = true; var lp = cadre.querySelector('.fb-loupe'); if (lp) lp.style.display = 'none';
+    try { window.vrMesure && window.vrMesure('exemple_zoom', {page: p.k + 1}); } catch (e) {}
     var el = document.createElement('div'); el.className = 'fb-zoom'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Page ' + (p.k + 1) + ', agrandie trois fois');
     el.innerHTML = '<button type="button" class="fb-zoom-x" aria-label="Fermer le zoom">&#215;</button>';
     el.style.backgroundImage = 'url(' + HD(p.k) + ')'; cadre.appendChild(el);

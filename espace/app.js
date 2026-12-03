@@ -857,12 +857,33 @@ async function pageAdmin(onglet) {
 (async () => {
   try { S = DEV ? await sourceDev() : await sourceFirebase(); }
   catch (e) { console.error(e); $app.innerHTML = `<main class="porte"><div class="carte-porte">${LOGO}<h1>Un souci technique</h1><p>L’espace est momentanément indisponible. Réessayez dans quelques minutes, ou écrivez-nous à <a href="mailto:${CONTACT}">${CONTACT}</a>.</p></div></main>`; return; }
+  // 03/12/2026 : mesure du parcours (../mesure.js, PostHog sans cookie) : chaque geste de l'espace qui écrit quelque chose
+  // (commentaire, validation, choix, dépôt, partage, connexion) et chaque ouverture ou double page lue devient un événement.
+  if (!DEV) for (const k of Object.keys(S)) {
+    if (typeof S[k] !== 'function' || !/^(lu|ajouterRetour|modifierRetour|supprimerRetour|majRetour|valider|devalider|finirPremierJet|finirRelecture|enregistrerChoix|deposer|supprimerDepot|partager|inscrire|demanderLien|entrerParLien|sortir|abonnerPush|pdf)$/.test(k)) continue;
+    const f = S[k];
+    S[k] = function (...a) {
+      try {
+        const id = typeof a[0] === 'string' ? a[0] : undefined;
+        if (k === 'lu') window.vrMesure(a[2] == null ? 'espace_ouverture' : 'espace_double_page', {arbre: id, vue: a[1], planche: a[2], planches: a[3]});
+        else window.vrMesure('espace_' + k, {arbre: id, genre: a[1] && a[1].genre, page: a[1] && a[1].page});
+      } catch (e) {}
+      return f.apply(this, a);
+    };
+  }
   if (params.get('partage')) return ouvrirPartage(params.get('partage'));
   if (S.estLien()) { ecranEntrer(); }
   let premier = true;
   S.onUtilisateur(u => {
     U = u;
     if (u && u.admin) ecrire('vr-admin', '1');   // 18/11/2026 : les visites de l'administrateur ne sont pas comptées
+    try {   // 03/12/2026 : l'administrateur n'est pas mesuré ; un client l'est sous une empreinte de son adresse, jamais l'adresse elle-même
+      if (u && u.admin && window.posthog && window.posthog.opt_out_capturing) window.posthog.opt_out_capturing();
+      else if (u && u.email && window.posthog && crypto.subtle) crypto.subtle.digest('SHA-256', new TextEncoder().encode('vr:' + u.email.toLowerCase())).then(h => {
+        const x = [...new Uint8Array(h)].slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('');
+        window.posthog.register({espace: true, utilisateur: x}); window.vrMesure('espace_connecte', {});
+      });
+    } catch (e) {}
     if (!u) { if (!S.estLien()) (location.hash === '#inscription' ? ecranInscription() : ecranConnexion()); return; }
     if (premier) { premier = false; const st = history.state; if (st && st.p && st.p !== 'accueil' && !S.estLien()) restaurer(st); else accueil(); }
     else if (!arbreActif) accueil();
