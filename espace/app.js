@@ -19,7 +19,7 @@ const frise = m => { const L = m.livre || {}, E = m.exemplaires || [];
   return `<ol class="frise" aria-label="Où en est votre livre">${et.map((t, i) => `<li class="${i + 1 < n ? 'fait' : i + 1 === n ? 'ici' : ''}"${i + 1 === n ? ' aria-current="step"' : ''}><span>${t}</span></li>`).join('')}</ol>`; };
 const LIEN_EXEMPLAIRES = 'https://buy.stripe.com/fZueVegCLf0a8RG1UFgYU01';
 const blocExemplaires = m => { const E = m.exemplaires || [];
-  return `<div class="exemplaires"><p><b>Exemplaires reliés</b> : 39 € l’exemplaire, livraison en France comprise, en deux à trois semaines. Une commande par adresse : pour envoyer le livre à plusieurs proches, passez une commande pour chacun.</p>
+  return `<div class="exemplaires"><p><b>Exemplaires reliés</b> : commandez autant d’exemplaires que vous voulez, pour toute la famille. 39 € l’exemplaire, livraison en France comprise, en deux à trois semaines. Les exemplaires d’une même commande partent à la même adresse : pour en envoyer directement à plusieurs proches, passez une commande par adresse.</p>
     <button class="btn btn-1" data-exemplaires="${esc(m.id)}">Commander des exemplaires</button>
     ${E.length ? `<ul class="ex-liste">${E.map(e => `<li>${esc(dateFr(e.quand))} : ${e.quantite} exemplaire${e.quantite > 1 ? 's' : ''} pour ${esc(e.ville || '?')}, ${esc(e.statut)}${(e.suivi || []).map(u => ` · <a href="${esc(u)}" target="_blank" rel="noopener">suivre le colis</a>`).join('')}</li>`).join('')}</ul>` : ''}</div>`; };
 const DEV = params.get('dev');   // ?dev=client ou ?dev=admin : données locales (./dev/arbres), sans Firebase
