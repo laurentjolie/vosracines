@@ -298,7 +298,7 @@ details.niveaux li{margin:6px 0}
 .rl-ref button{border:0;background:none;font-size:20px;line-height:1;cursor:pointer;color:var(--ink-soft)}
 .rl-liste{margin-top:18px}
 .rl-com{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px;background:#fff}
-.rl-com.fait{opacity:.6}
+.rl-com.fait{opacity:.85}
 .rl-com-ref{font-size:14px;color:var(--ink-soft);margin:0 0 6px}
 .rl-com-txt{margin:0 0 6px;white-space:pre-wrap}
 .rl-com-rep{margin:6px 0;padding:8px 10px;border-left:3px solid var(--accent-2);background:var(--bg-2);white-space:pre-wrap}
@@ -1158,3 +1158,19 @@ body.feuil-ouvert{overflow:hidden}
   .adm-pop button{min-height:44px}
   .rl-poignee::before{content:"";position:absolute;inset:0 -14px;z-index:1}
 }
+
+/* 03/12/2026 (Laurent) : état de chaque commentaire */
+.rl-etat{display:inline-block;font-size:12px;font-weight:600;line-height:1.2;padding:2px 8px;border-radius:999px;border:1px solid var(--line);margin-right:4px;vertical-align:1px}
+.rl-etat.recu{background:var(--bg-2);color:var(--ink-soft)}
+.rl-etat.cours{background:#FBEFD9;border-color:#E3B66B;color:#7A4E12}
+.rl-etat.pris{background:#E5F0E1;border-color:#9CC08F;color:#2F5A24}
+.rl-etat.non{background:#F4E6E1;border-color:#D7A99A;color:#7E3420}
+
+/* 03/12/2026 : légende repliée par défaut, les quatre couleurs des lignées toujours visibles sur le bouton */
+.leg-bande{display:none;gap:10px;margin-left:10px;font-weight:500;font-size:13px;color:var(--ink-soft);flex-wrap:wrap}
+.leg-bande>span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.leg-bande i{width:11px;height:11px;border-radius:50%;flex:none;border:1.5px solid var(--paper);box-shadow:0 0 0 1px rgba(46,33,23,.2)}
+.legende>button[aria-expanded="false"] .leg-bande{display:inline-flex}
+.legende>button[aria-expanded="false"] .leg-plus{display:none}
+.legende:has(>button[aria-expanded="false"]){max-width:min(560px,calc(100vw - 100px))}
+@media (max-width:719px){.leg-bande .leg-nom{display:none}.leg-bande{gap:6px}}

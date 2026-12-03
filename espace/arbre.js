@@ -110,7 +110,7 @@ export function creerArbre(racineEl, data, opt = {}) {
     <button data-a="plus" aria-label="Agrandir">+</button><button data-a="moins" aria-label="Réduire">−</button>
     <button data-a="moi" class="moi" aria-label="Revenir à ${esc(egoNom)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg><span>Revenir à ${esc(egoNom)}</span></button>
   </div>
-  <div class="flottant legende"><button aria-expanded="true"><span>Légende<span class="leg-plus"> : couleurs, preuves et traits</span></span></button><div class="corps">
+  <div class="flottant legende"><button aria-expanded="true"><span>Légende<span class="leg-plus"> : couleurs, preuves et traits</span></span><span class="leg-bande" aria-hidden="true">${['l1','l2','l3','l4'].map((l, i) => `<span><i style="background:var(--${l})"></i><span class="leg-nom">${esc(nomLignee(i).replace(/^.*: les /, ''))}</span></span>`).join('')}</span></button><div class="corps">
     <ul>${['l1','l2','l3','l4'].map((l, i) => `<li><span class="sw" style="background:var(--${l})"></span>${esc(nomLignee(i))}</li>`).join('')}</ul>
     <ul>${['acte','piste','hypothese','famille'].map(n => `<li><span class="preuve mot ${PREUVE[n][1]}">${PREUVE[n][4]}</span><span><b>${PREUVE[n][2]}</b> : ${PREUVE[n][3]}</span></li>`).join('')}
     <li><span style="width:16px;text-align:center">🔒</span><span>Personne vivante : seul le prénom est affiché</span></li></ul>
@@ -1010,9 +1010,10 @@ export function creerArbre(racineEl, data, opt = {}) {
   // 02/11/2026 (audit UX, D1) : légende ouverte à la première visite, repliée ensuite (le choix est mémorisé).
   // Sur téléphone elle couvrirait presque tout l'arbre : elle y reste repliée, la bulle d'aide suffit.
   legBtn.title = 'Fermer la légende';
-  if (legVue || innerWidth < 720) { legBtn.title = 'Afficher la légende'; legBtn.setAttribute('aria-expanded', 'false'); leg.querySelector('.corps').hidden = true; }
-  if (!legVue && innerWidth >= 720) { try { localStorage.setItem('vr-legende', '1'); } catch (e) {} }
-  legBtn.addEventListener('click', () => { const o = legBtn.getAttribute('aria-expanded') === 'true'; legBtn.setAttribute('aria-expanded', String(!o)); legBtn.title = o ? 'Afficher la légende' : 'Fermer la légende'; leg.querySelector('.corps').hidden = o; try { localStorage.setItem('vr-legende', '1'); } catch (e) {} });
+  // 03/12/2026 (Laurent : « up to you ») : ouverte, elle cachait le côté paternel sur ordinateur. Elle est maintenant repliée par
+  // défaut, et le bouton replié montre en permanence les quatre couleurs des lignées ; elle se rouvre d'un clic (choix mémorisé).
+  if (legVue !== 'ouverte') { legBtn.title = 'Afficher la légende'; legBtn.setAttribute('aria-expanded', 'false'); leg.querySelector('.corps').hidden = true; }
+  legBtn.addEventListener('click', () => { const o = legBtn.getAttribute('aria-expanded') === 'true'; legBtn.setAttribute('aria-expanded', String(!o)); legBtn.title = o ? 'Afficher la légende' : 'Fermer la légende'; leg.querySelector('.corps').hidden = o; try { localStorage.setItem('vr-legende', o ? 'fermee' : 'ouverte'); } catch (e) {} });
   // 02/12/2026 (audit UX) : les raccourcis de l'arbre ne valent que tant que l'arbre est à l'écran, et jamais dans un champ.
   // Avant, après un passage par l'arbre, « / » ne s'écrivait plus dans un commentaire du livre (« 12/03/1890 » devenait « 12031890 »).
   addEventListener('keydown', function raccourcis(e) {

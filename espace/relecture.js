@@ -294,12 +294,22 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
 
   // ---------- commentaires
   const pagesDe = k => PL[k].filter(Boolean);
+  // 03/12/2026 (Laurent : « les commentaires restent, mais il faut un petit label qui montre qu'il a été pris en compte, ou qu'il
+  // est en cours ») : Reçu (en attente de la prochaine version), En cours (la version qui le reprend se construit), Pris en compte
+  // dans la Vn, ou Pas retenu avec la raison donnée par la passe (voir retours_auto.py, VERDICTS-<version>.json).
+  function etiquette(r) {
+    if (r.statut === 'fait' && r.pas_retenu) return `<span class="rl-etat non">Pas retenu</span>`;
+    if (r.statut === 'fait') return `<span class="rl-etat pris">Pris en compte${r.traite ? ` dans la ${esc(r.traite)}` : ''}</span>`;
+    if (r.en_cours) return `<span class="rl-etat cours">En cours${typeof r.en_cours === 'string' ? ` : ${esc(r.en_cours)} en préparation` : ''}</span>`;
+    return `<span class="rl-etat recu" title="Il sera repris dans la prochaine version du livre">Reçu</span>`;
+  }
   function carte(r) {
     const quand = r.cree ? new Date(r.cree).toLocaleDateString('fr-FR', {day: 'numeric', month: 'long'}) : '';
     return `<article class="rl-com ${r.statut === 'fait' ? 'fait' : ''}" data-r="${esc(r.id)}">
       <p class="rl-com-ref">${r.genre && r.genre !== 'correction' ? `<span class="rl-badge ${esc(r.genre)}">${esc(GLIB[r.genre] || '')}</span> ` : ''}<button class="btn-lien" data-aller="${r.page}">${r.ref ? `Image ${esc(r.ref)}` : `Page ${r.page}`}</button>${r.citation ? ` : « ${esc(r.citation.length > 260 ? r.citation.slice(0, 260) + '…' : r.citation)} »` : ''}</p>
       <p class="rl-com-txt">${esc(r.texte)}</p>
-      <p class="petit">${admin ? esc(r.auteur) + ' · ' : ''}${esc(quand)}${r.statut === 'fait' ? ' · corrigé' : ''}</p>
+      <p class="petit">${etiquette(r)} ${admin ? esc(r.auteur) + ' · ' : ''}${esc(quand)}</p>
+      ${r.statut === 'fait' && r.pas_retenu ? `<p class="rl-com-rep"><b>Pourquoi :</b> ${esc(r.pas_retenu)}</p>` : ''}
       ${r.reponse ? `<p class="rl-com-rep"><b>Réponse de Vos Racines :</b> ${esc(r.reponse)}</p>` : ''}
       ${admin ? `<form class="rl-rep" data-rep="${esc(r.id)}"><label class="cache-visuel" for="rep-${esc(r.id)}">Réponse au client</label><input id="rep-${esc(r.id)}" type="text" maxlength="500" value="${esc(r.reponse || '')}" placeholder="Répondre au client (une ligne)"><button class="btn" type="submit">${r.reponse ? 'Modifier la réponse' : 'Répondre'}</button></form>` : ''}
       <div class="rangee">${admin ? `<button class="btn" data-fait="${esc(r.id)}">${r.statut === 'fait' ? 'Rouvrir' : 'Marquer corrigé'}</button>` : ''}${MODIF_COMMENTAIRES && r.auteur === U.email && r.statut !== 'fait' && !verrou() && S.modifierRetour ? `<button class="btn-lien" data-modif="${esc(r.id)}">Modifier</button>` : ''}${admin || r.auteur === U.email ? `<button class="btn-lien" data-suppr="${esc(r.id)}">Supprimer</button>` : ''}</div></article>`;
@@ -786,7 +796,7 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
       oui: 'J’ai fini : corrigez le livre', non: 'Pas encore, je continue ma relecture', erreur: 'Ce n’est pas enregistré. Réessayez dans un instant ; si cela recommence, écrivez-nous.',
       action: async () => { await S.finirRelecture(meta.id, L.version || ''); finiBat = {par: U.email, quand: new Date().toISOString(), version: L.version || ''}; majEtape(); annoncer('Relecture terminée : nous corrigeons le livre.'); }}, b);
     const r = modale.querySelector('.rangee');
-    r.insertAdjacentHTML('afterend', '<p class="petit rl-sans"><button type="button" class="rl-lien" data-sans>Valider quand même pour l’impression, sans ces corrections</button></p>');
+    r.insertAdjacentHTML('afterend', '<p class="petit rl-sans"><button type="button" class="rl-lien" data-sans>Valider quand même pour l’impression, sans ces corrections (elles ne seront pas faites)</button></p>');
     modale.querySelector('[data-sans]').onclick = () => { demander({titre: 'Valider sans ces corrections ?', texte: `Le livre partira à l’impression tel que vous le voyez, sans ${rq}.`, oui: 'Oui, je valide sans ces corrections', non: 'Non, revenir'}, b); brancherValider(); };
   }
   function demanderFinPJ(b) {
