@@ -314,11 +314,12 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
       ${admin ? `<form class="rl-rep" data-rep="${esc(r.id)}"><label class="cache-visuel" for="rep-${esc(r.id)}">Réponse au client</label><input id="rep-${esc(r.id)}" type="text" maxlength="500" value="${esc(r.reponse || '')}" placeholder="Répondre au client (une ligne)"><button class="btn" type="submit">${r.reponse ? 'Modifier la réponse' : 'Répondre'}</button></form>` : ''}
       <div class="rangee">${admin ? `<button class="btn" data-fait="${esc(r.id)}">${r.statut === 'fait' ? 'Rouvrir' : 'Marquer corrigé'}</button>` : ''}${MODIF_COMMENTAIRES && r.auteur === U.email && r.statut !== 'fait' && !verrou() && S.modifierRetour ? `<button class="btn-lien" data-modif="${esc(r.id)}">Modifier</button>` : ''}${admin || r.auteur === U.email ? `<button class="btn-lien" data-suppr="${esc(r.id)}">Supprimer</button>` : ''}</div></article>`;
   }
+  const quandMs = r => { const c = r.cree; if (!c) return Date.now(); const t = c.toMillis ? c.toMillis() : c.seconds ? c.seconds * 1000 : new Date(c).getTime(); return isFinite(t) ? t : 0; };
   function afficher() {
     const ps = pagesDe(courante);
     el.querySelector('.rl-ici').textContent = libPlanche(PL[courante]);
     txt.placeholder = `Votre remarque sur ${ps.length > 1 ? 'cette double page' : 'cette page'}…`;
-    const L = (tous.checked ? retours : retours.filter(r => ps.includes(r.page))).sort((a, b) => a.page - b.page || String(a.cree).localeCompare(String(b.cree)));
+    const L = (tous.checked ? retours : retours.filter(r => ps.includes(r.page))).sort((a, b) => quandMs(b) - quandMs(a) || b.page - a.page);   // 03/12/2026 (Laurent) : les plus récents en haut
     liste.innerHTML = L.length ? L.map(carte).join('') : `<p class="petit">${tous.checked ? 'Aucun commentaire pour l’instant.' : 'Aucun commentaire sur ces pages.'}</p>`;
     el.querySelector('.rl-mobile').textContent = `Commentaires (${retours.filter(r => ps.includes(r.page)).length})`;
     majCompte();
