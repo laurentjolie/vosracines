@@ -45,7 +45,11 @@ const norm = t => String(t ?? '').replace(/[\s  ]+/g, ' ').trim();
 const cleMot = t => norm(t).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
 const OUVERTURES = new Set(['avantpropos', 'motdouverture', 'preface', 'dedicace', 'enguisedepreface']);
 // lignes d'un même paragraphe recollées : le trait d'union de coupure (U+2010, posé par la mise en page) disparaît
-const joindre = ls => ls.reduce((s, l) => { const t = String(l.t).trim(); if (!s) return t; if (/‐$/.test(s)) return s.slice(0, -1) + t; if (/[a-zà-ÿ]-$/i.test(s)) return s + t; return s + ' ' + t; }, '').replace(/‐$/, '');
+// 03/12/2026 (Lucile : les traits d'union de coupure restaient dans le texte à modifier) : un trait d'union en fin de ligne est une
+// coupure, qu'on retire, sauf devant une majuscule (Saint-Vit, Bas-Dauphiné) ou après un premier élément de mot composé (belle-maman).
+const COMPOSE = /(?:^|[\s'’(])(arrière|grand|grands|grande|grandes|petit|petits|petite|petites|beau|beaux|belle|belles|demi|sous|vice|ex|non|après|avant|contre|mi|semi|porte|garde|chef|soi|peut|est|sont|dit|ci|là|au|états|nord|sud|franc|franche|haute?s?|basse?s?)-$/i;
+const joindre = ls => ls.reduce((s, l) => { const t = String(l.t).trim(); if (!s) return t; if (/[‐\u00ad]$/.test(s)) return s.slice(0, -1) + t;
+  if (/[a-zà-ÿ]-$/i.test(s)) return /^[A-ZÀ-Ý]/.test(t) || COMPOSE.test(s) ? s + t : s.slice(0, -1) + t; return s + ' ' + t; }, '').replace(/[‐\u00ad]$/, '');
 function paragraphes(ls, col) {
   const out = []; let cur = null, prec = null;
   for (const l of ls) {
@@ -459,7 +463,9 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
     const ls = m.titre.lignes, b = boiteDe(ls), c = b.x + b.w / 2, w = Math.min(0.92, Math.max(b.w + 0.16, 0.6));
     return {x: Math.max(0.04, Math.min(0.96 - w, c - w / 2)), y: b.y, w, h: b.h, fs: Math.max(...ls.map(l => l.fs)), sx: moyenne(ls.map(l => l.sx)), il: interligne(ls, m, 1.1)};
   }
-  const texteMot = t => { const ps = String(t).split(/\n\s*\n/).map(x => x.trim()).filter(Boolean); return ps.map((p, k) => `<p class="${ps.length > 1 && k === 0 && p.length < 60 ? 'salut' : ps.length > 1 && k === ps.length - 1 && p.length < 40 ? 'signe' : ''}">${esc(p).replace(/\n/g, '<br>')}</p>`).join(''); };
+  // 03/12/2026 (Lucile : la mise en gras disparaissait) : **texte** s'affiche en gras, et la passe du livre l'imprime en gras
+  const gras = h => h.replace(/\*\*([^*\n][^*]*?)\*\*/g, '<b>$1</b>');
+  const texteMot = t => { const ps = String(t).split(/\n\s*\n/).map(x => x.trim()).filter(Boolean); return ps.map((p, k) => `<p class="${ps.length > 1 && k === 0 && p.length < 60 ? 'salut' : ps.length > 1 && k === ps.length - 1 && p.length < 40 ? 'signe' : ''}">${gras(esc(p)).replace(/\n/g, '<br>')}</p>`).join(''); };
   const ICONE_CRAYON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>';
   // Redessine sur une page ce qui a été modifié (lignes surlignées, nouveau titre, nouveau mot d'ouverture) et les crayons.
   function majPage(n) {
@@ -501,7 +507,7 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
     const n = +pg.dataset.n, T = cibleDeCle(n, c.dataset.cible), e = etatsPage(n).get(c.dataset.cible); if (!e) return;
     const avant = e.imprime.length > 180 ? e.imprime.slice(0, 180) + '…' : e.imprime, peut = modifiable(T) && e.mien !== false;
     bulle.innerHTML = `<b>${e.source === 'retour' ? (e.mien ? 'Votre correction, enregistrée' : `Correction de ${esc(e.r.auteur)}`) : e.source === 'proposition' ? 'Sous-titre du titre choisi' : T.type === 'titre' ? 'Votre titre, enregistré' : 'Votre texte, enregistré'}</b>
-      ${e.courant == null && e.r ? `<span>${esc(e.r.texte.length > 200 ? e.r.texte.slice(0, 200) + '…' : e.r.texte)}</span>` : ''}<span><i>Dans le livre :</i> « ${esc(avant)} »</span>${peut ? `<span class="rl-bulle-plus">${tactile() ? 'Touchez' : 'Cliquez'} pour modifier encore.</span>` : e.r ? '<span class="rl-bulle-plus">Cliquez pour voir le commentaire.</span>' : ''}`;
+      ${e.courant == null && e.r ? `<span>${esc(e.r.texte.length > 200 ? e.r.texte.slice(0, 200) + '…' : e.r.texte)}</span>` : ''}<span><i>Dans le livre :</i> « ${esc(avant)} »</span>${peut ? `<span class="rl-bulle-plus">${tactile() ? 'Touchez' : 'Cliquez'} pour modifier encore ou annuler votre modification.</span>` : e.r ? '<span class="rl-bulle-plus">Cliquez pour voir le commentaire.</span>' : ''}`;
     bulle.hidden = false;
     const r = c.getBoundingClientRect(), w = bulle.offsetWidth, h = bulle.offsetHeight;
     bulle.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left))}px`; bulle.style.top = `${r.bottom + h + 12 > innerHeight ? Math.max(64, r.top - h - 8) : r.bottom + 8}px`;
@@ -513,11 +519,33 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
 
   // ---------- le champ posé par-dessus la page
   let editeur = null, ignoreClic = 0;
-  function petiteNote(div, g, texte, cls = '') {
+  function petiteNote(div, g, texte, cls = '', action = null) {
     const t = document.createElement('div'); t.className = 'pg-toast ' + cls; t.setAttribute('role', 'status'); t.textContent = texte;
+    if (action) { const b = document.createElement('button'); b.type = 'button'; b.className = 'pg-toast-bt'; b.textContent = action.lib; b.onclick = ev => { ev.stopPropagation(); t.remove(); action.fn(); }; t.append(' ', b); }
     t.style.left = pc(Math.max(0.02, Math.min(0.7, g.x))); t.style.top = pc(Math.max(0.005, g.y - 0.055));
-    div.append(t); annoncer(texte); setTimeout(() => t.remove(), 3600);
+    div.append(t); annoncer(texte); setTimeout(() => t.remove(), action ? 9000 : 3600);
   }
+  // 03/12/2026 (Lucile : « il faut un moyen d'annuler une modification, que Ctrl+Z marche et qu'il y ait un bouton ») : chaque
+  // modification enregistrée entre dans un historique ; « Annuler » (dans la note qui suit l'enregistrement), Ctrl+Z hors d'un champ,
+  // ou « Annuler ma modification » dans l'éditeur la défont, l'une après l'autre.
+  const historique = [];
+  const zoneDe = (T, m) => T.type === 'ligne' ? m.lignes[T.i] : T.type === 'titre' ? zoneTitre(m) : zoneMot(m);
+  async function annulerDerniere() {
+    const h = historique.pop(); if (!h) { annoncer('Rien à annuler.'); return false; }
+    const {T, avant} = h, e = etatCible(T);
+    try { await enregistrerCible(T, avant == null ? e.imprime : avant, e); } catch (x) { console.error(x); historique.push(h); annoncer('L’annulation n’a pas pu être enregistrée.'); return false; }
+    majRetours([T.n]); if (T.type === 'mot') majBlocMot();
+    const div = pageDiv(T.n), m = modeles.get(T.n);
+    if (div && m) { div.scrollIntoView({block: 'nearest'}); petiteNote(div, zoneDe(T, m), avant == null ? 'Modification annulée : le texte du livre est revenu.' : 'Modification annulée.', 'neutre'); } else annoncer('Modification annulée.');
+    return true;
+  }
+  document.addEventListener('keydown', function annulerTouche(ev) {
+    if (!el.isConnected) { document.removeEventListener('keydown', annulerTouche); return; }
+    if (!(ev.ctrlKey || ev.metaKey) || ev.shiftKey || ev.altKey || String(ev.key).toLowerCase() !== 'z') return;
+    if (ev.target.closest && ev.target.closest('input, textarea, select, [contenteditable]')) return;   // dans un champ : l'annulation du navigateur
+    if (!historique.length || editeur) return;
+    ev.preventDefault(); annulerDerniere();
+  });
   function ouvrirEditeur(T) {
     if (!T || !modifiable(T)) return;
     if (editeur) { if (editeur.T.n === T.n && cleT(editeur.T) === cleT(T)) { editeur.ta.focus(); return; } validerEditeur(); }
@@ -540,7 +568,7 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
     const ed = document.createElement('div'); ed.className = `pg-edit al-${al}${multi ? ' multi' : ''} ${T.type}`;
     ed.style.cssText = `left:${pc(g.x)};top:${pc(g.y)};width:${pc(g.w)};--fs:max(${g.fs.toFixed(3)}cqw, ${minPx}px);--sx:${Math.max(0.6, Math.min(1.15, g.sx)).toFixed(3)};--il:${(g.il || 1.2).toFixed(2)}`;
     // les boutons : sous le champ d'une ligne ; au-dessus du mot d'ouverture, et ils suivent le défilement (texte long)
-    const outils = `<div class="pg-edit-outils"><button type="button" class="btn btn-1" data-ok>Enregistrer</button><button type="button" class="btn" data-non>Annuler</button><span class="pg-edit-aide" id="pg-edit-aide">${multi ? 'Écrivez librement, puis « Enregistrer ».' : 'Entrée pour enregistrer, Échap pour annuler.'}</span><p class="msg-erreur" role="alert"></p></div>`;
+    const outils = `<div class="pg-edit-outils"><button type="button" class="btn btn-1" data-ok>Enregistrer</button><button type="button" class="btn" data-non title="Fermer sans enregistrer (Échap)">Fermer</button>${e.courant != null && e.mien !== false ? '<button type="button" class="btn" data-orig title="Remettre le texte du livre et enregistrer">Annuler ma modification</button>' : ''}${multi ? '<button type="button" class="btn pg-gras" data-gras title="Mettre en gras le texte sélectionné (il s’écrit **ainsi**)"><b>G</b> Gras</button>' : ''}<span class="pg-edit-aide" id="pg-edit-aide">${multi ? 'Écrivez librement, puis « Enregistrer ».' : 'Entrée pour enregistrer, Échap pour annuler.'}</span><p class="msg-erreur" role="alert"></p></div>`;
     ed.innerHTML = `<label class="cache-visuel" for="pg-edit-champ">${lib}</label>${multi ? `<div class="pg-edit-haut">${outils}</div>` : ''}
       <textarea id="pg-edit-champ" rows="1" maxlength="${multi ? 3900 : T.type === 'titre' ? 190 : 600}" spellcheck="true" lang="fr" autocapitalize="sentences" enterkeyhint="${multi ? 'enter' : 'done'}" aria-describedby="pg-edit-aide"></textarea>${multi ? '' : outils}`;
     const ta = ed.querySelector('textarea'), depart = e.courant != null ? e.courant : e.imprime;
@@ -560,6 +588,17 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
     });
     ed.querySelector('[data-ok]').onclick = () => validerEditeur();
     ed.querySelector('[data-non]').onclick = () => annulerEditeur();
+    const bo = ed.querySelector('[data-orig]');
+    if (bo) bo.onclick = async () => { const E = editeur; if (!E) return; bo.disabled = true;
+      try { const avant = E.e.courant; await enregistrerCible(T, E.e.imprime, E.e); historique.push({T, avant}); E.fermer(); majRetours([T.n]); if (T.type === 'mot') majBlocMot();
+        petiteNote(div, g, 'Modification annulée : le texte du livre est revenu.', 'neutre', {lib: 'Rétablir', fn: annulerDerniere}); }
+      catch (x) { console.error(x); bo.disabled = false; } };
+    const bg = ed.querySelector('[data-gras]');
+    if (bg) { bg.onpointerdown = ev => ev.preventDefault(); bg.onclick = () => { const a = ta.selectionStart, b = ta.selectionEnd, v = ta.value, sel = v.slice(a, b);
+      const insere = txt => { ta.focus(); ta.setSelectionRange(a, b); if (!document.execCommand || !document.execCommand('insertText', false, txt)) ta.setRangeText(txt, a, b, 'end'); };   // execCommand : Ctrl+Z défait le gras
+      if (/^\*\*[\s\S]*\*\*$/.test(sel)) { insere(sel.slice(2, -2)); ta.setSelectionRange(a, b - 4); }
+      else { const t = sel || 'texte en gras'; insere('**' + t + '**'); ta.setSelectionRange(a + 2, a + 2 + t.length); }
+      ta.dispatchEvent(new Event('input')); }; }
     ta.focus({preventScroll: true}); if (multi) ta.setSelectionRange(0, 0); else ta.setSelectionRange(ta.value.length, ta.value.length);
     // le champ et ses boutons restent visibles (clavier du téléphone, bas de l'écran)
     requestAnimationFrame(() => { const r = ed.getBoundingClientRect(), o = ed.querySelector('.pg-edit-outils').getBoundingClientRect(), z0 = pagesEl.getBoundingClientRect(); if (o.bottom > z0.bottom - 8 && !multi) pagesEl.scrollTop += o.bottom - z0.bottom + 16; else if (r.top < z0.top + 8) pagesEl.scrollTop -= z0.top + 16 - r.top; });
@@ -573,8 +612,9 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
     if (v === (multi ? String(E.depart).trim() : norm(E.depart))) { E.fermer(); return; }
     E.enCours = true; ed.classList.add('attente'); ed.querySelectorAll('button').forEach(b => b.disabled = true); ta.readOnly = true;
     try {
-      await enregistrerCible(T, v, E.e);
-      E.fermer(); majRetours([T.n]); petiteNote(div, g, 'Enregistré');
+      const avant = E.e.courant != null ? E.e.courant : null;
+      await enregistrerCible(T, v, E.e); historique.push({T, avant});
+      E.fermer(); majRetours([T.n]); petiteNote(div, g, 'Enregistré.', '', {lib: 'Annuler (Ctrl+Z)', fn: annulerDerniere});
       if (T.type === 'mot') majBlocMot();
     } catch (err) {
       console.error(err); E.enCours = false; ed.classList.remove('attente'); ed.querySelectorAll('button').forEach(b => b.disabled = false); ta.readOnly = false;

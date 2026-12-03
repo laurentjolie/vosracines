@@ -1174,3 +1174,12 @@ body.feuil-ouvert{overflow:hidden}
 .legende>button[aria-expanded="false"] .leg-plus{display:none}
 .legende:has(>button[aria-expanded="false"]){max-width:min(560px,calc(100vw - 100px))}
 @media (max-width:719px){.leg-bande .leg-nom{display:none}.leg-bande{gap:6px}}
+
+/* 03/12/2026 : bouton Gras de l'éditeur du mot d'ouverture */
+.pg-edit .pg-gras b{font-family:Georgia,serif;margin-right:2px}
+.pg-corr-bloc b{font-weight:700}
+
+/* 03/12/2026 : annuler une modification depuis la note d'enregistrement */
+.pg-toast-bt{margin-left:8px;border:0;background:none;color:inherit;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;padding:2px 4px;pointer-events:auto}
+.pg-toast:has(.pg-toast-bt){pointer-events:auto}
+.pg-toast:has(.pg-toast-bt){animation-duration:9s}
