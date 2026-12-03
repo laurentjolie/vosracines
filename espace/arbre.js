@@ -110,7 +110,7 @@ export function creerArbre(racineEl, data, opt = {}) {
     <button data-a="plus" aria-label="Agrandir">+</button><button data-a="moins" aria-label="Réduire">−</button>
     <button data-a="moi" class="moi" aria-label="Revenir à ${esc(egoNom)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg><span>Revenir à ${esc(egoNom)}</span></button>
   </div>
-  <div class="flottant legende"><button aria-expanded="true">Légende<span class="leg-plus"> : couleurs, preuves et traits</span></button><div class="corps">
+  <div class="flottant legende"><button aria-expanded="true"><span>Légende<span class="leg-plus"> : couleurs, preuves et traits</span></span></button><div class="corps">
     <ul>${['l1','l2','l3','l4'].map((l, i) => `<li><span class="sw" style="background:var(--${l})"></span>${esc(nomLignee(i))}</li>`).join('')}</ul>
     <ul>${['acte','piste','hypothese','famille'].map(n => `<li><span class="preuve mot ${PREUVE[n][1]}">${PREUVE[n][4]}</span><span><b>${PREUVE[n][2]}</b> : ${PREUVE[n][3]}</span></li>`).join('')}
     <li><span style="width:16px;text-align:center">🔒</span><span>Personne vivante : seul le prénom est affiché</span></li></ul>
@@ -1013,7 +1013,11 @@ export function creerArbre(racineEl, data, opt = {}) {
   if (legVue || innerWidth < 720) { legBtn.title = 'Afficher la légende'; legBtn.setAttribute('aria-expanded', 'false'); leg.querySelector('.corps').hidden = true; }
   if (!legVue && innerWidth >= 720) { try { localStorage.setItem('vr-legende', '1'); } catch (e) {} }
   legBtn.addEventListener('click', () => { const o = legBtn.getAttribute('aria-expanded') === 'true'; legBtn.setAttribute('aria-expanded', String(!o)); legBtn.title = o ? 'Afficher la légende' : 'Fermer la légende'; leg.querySelector('.corps').hidden = o; try { localStorage.setItem('vr-legende', '1'); } catch (e) {} });
-  addEventListener('keydown', e => {
+  // 02/12/2026 (audit UX) : les raccourcis de l'arbre ne valent que tant que l'arbre est à l'écran, et jamais dans un champ.
+  // Avant, après un passage par l'arbre, « / » ne s'écrivait plus dans un commentaire du livre (« 12/03/1890 » devenait « 12031890 »).
+  addEventListener('keydown', function raccourcis(e) {
+    if (!racineEl.isConnected || !racineEl.querySelector('.vue')) { removeEventListener('keydown', raccourcis); return; }
+    if (e.target.matches('textarea, select, [contenteditable], [contenteditable] *')) return;
     if (e.target.matches('input')) { if (e.key === 'Escape') e.target.blur(); return; }
     if (e.key === 'Escape') fermerFiche();
     if (e.key === '+' || e.key === '=') zoomBouton(1); if (e.key === '-') zoomBouton(-1);
@@ -1288,10 +1292,12 @@ export function creerArbre(racineEl, data, opt = {}) {
   try { new ResizeObserver(recaler).observe(vue); } catch (e) { addEventListener('resize', recaler); }
   let bulleVue = null; try { bulleVue = localStorage.getItem('vr-bulle'); } catch (e) {}
   if (!bulleVue) {
-    const b = document.createElement('div'); b.className = 'bulle'; b.textContent = 'Touchez une personne pour lire sa fiche. Pincez ou utilisez + et − pour agrandir.';
+    // 02/12/2026 (audit UX) : à la souris, on ne parle ni de toucher ni de pincer
+    const doigt = matchMedia('(pointer:coarse)').matches;
+    const b = document.createElement('div'); b.className = 'bulle'; b.textContent = doigt ? 'Touchez une personne pour lire sa fiche. Pincez ou utilisez + et − pour agrandir.' : 'Cliquez sur une personne pour lire sa fiche. Faites glisser l’arbre pour vous déplacer ; + et − pour agrandir.';
     racineEl.appendChild(b); const off = () => { b.remove(); try { localStorage.setItem('vr-bulle', '1'); } catch (e) {} vue.removeEventListener('pointerdown', off); };
     vue.addEventListener('pointerdown', off); setTimeout(off, 9000);
   }
-  addEventListener('resize', () => { dessiner(); if (mode === 'carte' && racineEl.isConnected) majTuiles(); });
+  addEventListener('resize', function redessiner() { if (!racineEl.isConnected) { removeEventListener('resize', redessiner); return; } dessiner(); if (mode === 'carte') majTuiles(); });   // 03/12 : fusion avec l'audit UX
   return {recentrer, voir, detruire: () => { arreterGlisse(); viderTuiles(); racineEl.innerHTML = ''; }};
 }

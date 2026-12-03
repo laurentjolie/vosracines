@@ -248,7 +248,12 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
   if (!(opt.anc && allerRepere(opt.anc, opt.off)) && courante) el.querySelector(`.planche[data-pl="${courante}"]`)?.scrollIntoView({block: 'start'});
   el.querySelectorAll('.planche').forEach(s => suit.observe(s));
   let ancIci = 'amont', memoK = 0;
-  pagesEl.addEventListener('scroll', () => { masquerActions(); bulle.hidden = true; finAppui(); clearTimeout(memoK); memoK = setTimeout(() => { const r = repere(); if (r && r.anc !== ancIci) { ancIci = r.anc; majNavIci(); } memo(); }, 160); }, {passive: true});
+  pagesEl.addEventListener('scroll', () => { masquerActions(); bulle.hidden = true; finAppui(); clearTimeout(memoK); memoK = setTimeout(() => { const r = repere(); if (r && r.anc !== ancIci) { ancIci = r.anc;
+    // 02/12/2026 (audit UX) : arrivé d'un saut aux choix d'après le livre ou à la fin, le cadre des commentaires disait « Page 1 » :
+    // il suit maintenant la dernière page (avant le livre : la couverture)
+    const k = ['aval', 'fin'].includes(ancIci) ? PL.length - 1 : ancIci === 'amont' ? 0 : -1;
+    if (k >= 0 && k !== courante && ![...vis.values()].some(v => v > 0)) { courante = k; afficher(); }
+    majNavIci(); } memo(); }, 160); }, {passive: true});
 
   // ---------- références : passage sélectionné ou image
   function poserRef(r) {
@@ -799,7 +804,9 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
     c.textContent = n ? `Vous avez ${n === 1 ? 'une remarque ou correction' : `${n} remarques ou corrections`} en attente : nous ${n === 1 ? 'la' : 'les'} corrigeons d’abord et vous envoyons la version corrigée, que vous validerez ensuite.` : 'Vous n’avez aucune remarque en attente.';
     c.classList.toggle('attente', !!n);
   }
-  const choixLibres = () => C && C.dispo ? '<p class="petit">La validation porte sur le texte et les images du livre. Vos choix (titre, style, couverture, quatrième) s’enregistrent à part : vous pouvez les finir avant ou après.</p>' : '';
+  // 02/12/2026 (audit UX) : au premier jet, rien ne se « valide » : on ne parle pas de validation
+  const choixLibres = () => !(C && C.dispo) ? '' : etape === 'premier_jet' ? '<p class="petit">Vos choix (titre, style, couverture, quatrième) s’enregistrent à part : vous pouvez les finir avant ou après.</p>'
+    : '<p class="petit">La validation porte sur le texte et les images du livre. Vos choix (titre, style, couverture, quatrième) s’enregistrent à part : vous pouvez les finir avant ou après.</p>';
   function majEtape() {
     form.hidden = verrou(); pagesEl.classList.toggle('corrigeable', !verrou());
     let ferme = notes.querySelector('.rl-ferme');
@@ -814,7 +821,8 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
       consigne = `Feuilletez à votre rythme : ${geste} un texte pour le corriger, ou laissez un commentaire.`;
       if (finiPJ === undefined && S.finiPremierJet) { finiPJ = 0; S.finiPremierJet(meta.id, L.version || '').then(v => { finiPJ = v || null; majEtape(); }).catch(() => { finiPJ = null; majEtape(); }); }
       if (finiPJ) {
-        haut = `<span class="rl-pastille valide">Relecture terminée</span>`;
+        consigne = admin && !lecteur ? 'Le client a fini sa relecture du premier jet.' : 'Relecture terminée : nous préparons le bon à tirer. Vous pouvez encore feuilleter le livre.';
+        haut = `<button type="button" class="rl-pastille valide" data-vers-fin title="Voir le détail, à la fin du livre">Relecture terminée</button>`;
         bas = `<h2>Relecture terminée</h2><p><b>Relecture du premier jet terminée</b> le ${esc(quandFr(finiPJ.quand))}${admin ? ` par ${esc(finiPJ.par)}` : ''}. ${admin && !lecteur ? 'La passe vers le bon à tirer est lancée.' : 'Merci ! Nous préparons le bon à tirer avec vos commentaires et vous prévenons dès qu’il est prêt.'}</p>${choixLibres()}`;
       } else if (finiPJ === null && lecteur && S.finirPremierJet) {
         haut = `<button class="btn btn-1" data-fini-pj><span>J’ai fini<span class="rl-long"> ma relecture</span></span></button>`;
@@ -855,7 +863,7 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
       <li><b>Le titre et le mot d’ouverture</b> se modifient ${tactile() ? 'en les touchant' : 'd’un seul clic'}, dans la page : ils portent un petit crayon.</li>
       <li><b>Laisser une remarque :</b> écrivez-la dans le cadre « Commentaires ». Pour viser une phrase, ${tactile() ? 'touchez sa ligne, puis « Commenter cette ligne »' : 'sélectionnez-la, puis « Commenter ce passage »'} ; pour une image, touchez son numéro.</li>
       ${veutChoix ? '<li><b>Vos choix</b> (titre, style, couverture, quatrième, images, documents) sont avant la première page, sous la couverture et après la dernière page. Chacun s’enregistre tout seul.</li>' : ''}
-      ${etape === 'bat' && peutValider && !validation ? '<li><b>Valider :</b> bouton « Je valide pour l’impression », en haut, ou à la fin du livre.</li>' : etape === 'premier_jet' && lecteur ? '<li><b>Quand vous avez fini :</b> bouton « J’ai fini ma relecture », en haut, ou à la fin du livre.</li>' : ''}</ul></div>`;
+      ${etape === 'bat' && peutValider && !validation ? '<li><b>Valider :</b> bouton « Je valide pour l’impression », en haut, ou à la fin du livre.</li>' : etape === 'premier_jet' && lecteur && !finiPJ ? '<li><b>Quand vous avez fini :</b> bouton « J’ai fini ma relecture », en haut, ou à la fin du livre.</li>' : ''}</ul></div>`;
     el.querySelectorAll('[data-valider]').forEach(b => b.onclick = () => demanderValidation(b));
     el.querySelectorAll('[data-fini-pj]').forEach(b => b.onclick = () => demanderFinPJ(b));
     el.querySelectorAll('.rl-etape-zone [data-pdf], .rl-fin [data-pdf]').forEach(b => b.onclick = () => telechargerPdf(meta, S, b));

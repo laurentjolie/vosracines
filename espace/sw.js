@@ -1,5 +1,5 @@
 // Service worker de l'espace Vos Racines : réseau d'abord, cache en secours (rend l'espace installable).
-const CACHE = 'vr-espace-v28';
+const CACHE = 'vr-espace-v29';
 // 29/11/2026 : les tuiles du fond de carte (IGN, OpenStreetMap) ne passent jamais par ce service worker : il ne les intercepte
 // pas (donc ne les bloque pas) et ne les range pas dans son cache, qui ne se vide jamais de lui-même. Le navigateur les garde
 // dans son propre cache, pour la durée que fixe le serveur de tuiles (21 jours pour l'IGN) et dans la limite de sa place.

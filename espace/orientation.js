@@ -232,6 +232,8 @@ export async function chargerChoix(meta, S, U, opt = {}) {
       const dep = t.closest('[data-deposer]');
       if (dep) { e.preventDefault(); usageDepot = dep.dataset.deposer; fic.multiple = usageDepot === 'document'; fic.accept = usageDepot === 'document' ? 'image/*,.heic,.heif,application/pdf' : 'image/*,.heic,.heif'; fic.click(); return; }
       const sup = t.closest('[data-suppr-depot]');
+      // 02/12/2026 (audit UX) : un document retiré est perdu (il faudrait le renvoyer) : second clic pour confirmer, comme pour un commentaire
+      if (sup && !sup.dataset.ok) { sup.dataset.ok = 1; sup.textContent = 'Confirmer le retrait'; sup.classList.add('confirmer'); return; }
       if (sup) { sup.disabled = true; S.supprimerDepot(meta.id, sup.dataset.supprDepot).then(() => { depots = depots.filter(d => d.id !== sup.dataset.supprDepot); ['documents', 'couverture', 'quatrieme'].forEach(C.redessiner); }).catch(x => { console.error(x); sup.disabled = false; }); return; }
       if (t.closest('[data-ajurl]')) { const i = el.querySelector('#ch-url'), u = i.value.trim(), err = el.querySelector('#ch-url-err');
         if (!/^https?:\/\/\S+\.\S+/.test(u)) { if (err) err.textContent = 'Ce lien ne semble pas complet : il commence par https:// ou http://.'; i.focus(); return; }

@@ -184,12 +184,22 @@ async function sourceDev() {   // données locales pour essayer l'interface sans
   const comptes = {};
   for (const a of idx.arbres) for (const e of a.lecteurs || []) (comptes[e] = comptes[e] || {arbres: []}).arbres.push(a.id);
   const user = DEV === 'admin' ? {email: 'laurentjolie@gmail.com', admin: true} : {email: 'benjaminabdi@gmail.com', admin: false};
-  let connecte = lire('vr-dev-sortie') ? null : user;
+  // 02/12/2026 (audit UX) : « &cas=lien » ouvre la page du lien d'accès reçu par e-mail, « &cas=lien,lien-expire » un lien périmé ;
+  // « &cas=pdf » un PDF d'essai d'un seul morceau (dev/pdf) ; le partage de l'arbre marche aussi en local.
+  if (CAS.includes('pdf')) for (const a of idx.arbres) if (a.livre) a.livre.pdf = {nom: 'livre-essai.pdf', taille: 600, morceaux: 1};
+  let connecte = lire('vr-dev-sortie') || CAS.includes('lien') ? null : user, rappel = null, lienPris = false;
   if (CAS.includes('lecteur')) for (const a of idx.arbres) a.lecteurs = [...(a.lecteurs || []), user.email];
   const majMeta = (id, x) => { const a = idx.arbres.find(y => y.id === id); if (a) Object.assign(a, x); devMeta[id] = {...(devMeta[id] || {}), ...x}; devGarder(); };
+  const partages = (() => { try { return JSON.parse(sessionStorage.getItem(CLE_DEV + '-partages') || '[]'); } catch (e) { return []; } })();
+  const garderPartages = () => { try { sessionStorage.setItem(CLE_DEV + '-partages', JSON.stringify(partages)); } catch (e) {} };
   return {
-    onUtilisateur: cb => cb(connecte),
-    demanderLien: async () => {}, estLien: () => false, entrerParLien: async () => {},
+    onUtilisateur: cb => { rappel = cb; cb(connecte); },
+    demanderLien: async () => {}, inscrire: async () => {}, estLien: () => CAS.includes('lien') && !lienPris,
+    entrerParLien: async () => { if (CAS.includes('lien-expire')) throw Object.assign(new Error('lien expiré'), {code: 'auth/invalid-action-code'}); lienPris = true; connecte = user; ecrire('vr-dev-sortie', null); setTimeout(() => rappel && rappel(user), 0); },
+    partager: async meta => { const j = 'essai' + Math.random().toString(36).slice(2, 8); partages.push({j, arbre: meta.id, expire: Date.now() + 30 * 864e5}); garderPartages(); return j; },
+    mesPartages: async id => partages.filter(x => x.arbre === id).map(x => ({...x, expire: {toDate: () => new Date(x.expire)}})),
+    arreterPartage: async j => { const k = partages.findIndex(x => x.j === j); if (k >= 0) partages.splice(k, 1); garderPartages(); },
+    partage: async j => { if (j === 'expire') return null; const a = idx.arbres[0]; return {...allege(await (await fetch(`dev/arbres/${a.id}.client.json`)).json()), titre: a.titre, sous_titre: a.sous_titre, expire: new Date(Date.now() + 30 * 864e5), racine: '@1'}; },
     compte: async e => comptes[e] || {arbres: []},
     meta: async id => idx.arbres.find(a => a.id === id),
     tousArbres: async () => idx.arbres,
@@ -303,9 +313,10 @@ function ecranInscription(erreur = '', v = {}) {
     ecrire('vr-email', x.email); ecranEnvoye(x.email, true);
   });
 }
-function ecranEnvoye(email, inscription = false) {
+function ecranEnvoye(email, inscription = false, renvoye = false) {
   $app.innerHTML = `<main class="porte"><div class="carte-porte">${LOGO}
     <h1>Regardez votre boîte mail</h1>
+    ${renvoye ? '<p class="note-ok" role="status">C’est fait : un nouvel e-mail vient de partir.</p>' : ''}
     ${inscription ? `<p>Un e-mail de confirmation vient de partir à <b>${esc(email)}</b>. Ouvrez-le et cliquez sur « Confirmer mon inscription » : notre archiviste vous écrit juste après.</p>`
       : `<p>Si l’adresse <b>${esc(email)}</b> est bien celle de votre livre, un e-mail de Vos Racines vient de partir. Ouvrez-le et cliquez sur le bouton « Ouvrir mon espace » : il vous fera entrer directement. Ce lien ne sert qu’une fois.</p>`}
     <div class="encart"><b>Vous ne voyez rien ?</b>L’e-mail peut mettre une ou deux minutes à arriver. Vérifiez aussi le dossier « Courrier indésirable » ou « Spam ». Si vous n’avez toujours rien, vous pouvez demander un nouveau lien.</div>
@@ -316,9 +327,9 @@ function ecranEnvoye(email, inscription = false) {
     <div class="pied-porte">Toujours bloqué ? <a href="mailto:${CONTACT}">${CONTACT}</a></div>
   </div></main>`;
   const r = $app.querySelector('#renvoi'); let n = 60;
-  const t = setInterval(() => { n--; r.textContent = n > 0 ? `Renvoyer le lien (dans ${n} s)` : 'Renvoyer le lien'; if (n <= 0) { r.disabled = false; clearInterval(t); } }, 1000);
-  r.textContent = `Renvoyer le lien (dans ${n} s)`;
-  r.onclick = async () => { r.disabled = true; try { await S.demanderLien(email); } catch (e) {} ecranEnvoye(email); };
+  const t = setInterval(() => { if (!r.isConnected) { clearInterval(t); return; } n--; r.textContent = n > 0 ? `Renvoyer le lien (dans ${n} s)` : 'Renvoyer le lien'; if (n <= 0) { r.disabled = false; clearInterval(t); } }, 1000);
+  r.textContent = `Renvoyer le lien (dans ${n} s)`;
+  r.onclick = async () => { r.disabled = true; clearInterval(t); try { await S.demanderLien(email); } catch (e) {} ecranEnvoye(email, inscription, true); };
   $app.querySelector('#autre').onclick = () => { clearInterval(t); ecrire('vr-email', null); ecranConnexion(); };
   const fc = $app.querySelector('#coller');
   if (fc) fc.addEventListener('submit', async e => {
@@ -329,7 +340,7 @@ function ecranEnvoye(email, inscription = false) {
     catch (err) { console.warn(err); m.textContent = 'Ce lien a expiré ou a déjà servi. Demandez-en un nouveau.'; }
   });
 }
-function ecranEntrer(erreur = '', saisir = false) {   // page ouverte depuis l'e-mail : on ne consomme le lien qu'au clic (les antivirus « visitent » les liens)
+function ecranEntrer(erreur = '', saisir = false, valeur = '') {   // page ouverte depuis l'e-mail : on ne consomme le lien qu'au clic (les antivirus « visitent » les liens)
   // 02/11/2026 : l'adresse retenue sur cet appareil peut être fausse (faute de frappe, autre personne, autre demande) :
   // on peut toujours la changer, et un refus repasse à la saisie au lieu de reproposer la même adresse.
   const connu = saisir ? '' : (lire('vr-email') || '');
@@ -337,7 +348,7 @@ function ecranEntrer(erreur = '', saisir = false) {   // page ouverte depuis l'e
     <h1>Bienvenue</h1>
     <form novalidate>
       ${connu ? `<p class="sous">Vous entrez avec l’adresse <b>${esc(connu)}</b>. <button type="button" class="btn-lien" id="pas-moi">Ce n’est pas mon adresse</button></p>` : `<p class="sous">Pour votre sécurité, confirmez l’adresse e-mail à laquelle vous avez reçu ce lien.</p>
-      <label class="etiq" for="email">Votre adresse e-mail</label><input id="email" type="email" autocomplete="email" inputmode="email">`}
+      <label class="etiq" for="email">Votre adresse e-mail</label><input id="email" type="email" autocomplete="email" inputmode="email" value="${esc(valeur)}"${erreur ? ' class="erreur" aria-invalid="true"' : ''}>`}
       <p class="msg-erreur" role="alert">${esc(erreur)}</p>
       <button class="btn btn-1" type="submit">Ouvrir mon espace</button>
     </form></div></main>`;
@@ -345,6 +356,9 @@ function ecranEntrer(erreur = '', saisir = false) {   // page ouverte depuis l'e
   $app.querySelector('form').addEventListener('submit', async e => {
     e.preventDefault();
     const email = (connu || $app.querySelector('#email').value).trim().toLowerCase();
+    // 02/12/2026 (audit UX) : champ vide ou adresse incomplète, on le dit ici, sans consommer le lien ni parler d'un lien périmé
+    if (!email) return ecranEntrer('Indiquez l’adresse e-mail à laquelle vous avez reçu ce lien.', true);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return ecranEntrer('Cette adresse ne semble pas complète : vérifiez qu’elle contient bien un @ et un point, par exemple marie.dupont@orange.fr.', true, email);
     try {
       await S.entrerParLien(email); ecrire('vr-email', email);
       history.replaceState(null, '', location.pathname);
@@ -428,9 +442,18 @@ ${U.admin ? `<li><button data-m="notif">${'Notification' in window && Notificati
       <li><button data-m="sortir">Se déconnecter de cet appareil</button></li>
       <li class="info">Connecté avec ${esc(U.email)}</li>
     </ul></div></header>
-    ${vuComme ? `<div class="bandeau-admin">Vous voyez l’espace de <b>${esc(vuComme)}</b>. <button class="btn-lien" data-m="revenir">Revenir</button></div>` : ''}`;
+    ${vuComme ? `<div class="bandeau-admin"><span>Vous voyez l’espace de <b>${esc(vuComme)}</b>.</span> <button class="btn-lien" data-m="revenir">Revenir à l’administration</button></div>` : ''}`;
+}
+// 02/12/2026 (audit UX) : un bandeau fixe sous la barre (« Vous voyez l'espace de… », lien de partage) poussait par-dessus la
+// recherche et les boutons de l'arbre généalogique ; sa hauteur réelle (une ou deux lignes) décale maintenant ces outils.
+function caler() {
+  const b = $app.querySelector('.bandeau-admin:not(.statique)');
+  document.body.style.setProperty('--bandeau', b ? b.offsetHeight + 'px' : '0px');
+  if (b && !caler.ro && 'ResizeObserver' in window) { caler.ro = new ResizeObserver(() => { const x = $app.querySelector('.bandeau-admin:not(.statique)'); document.body.style.setProperty('--bandeau', x ? x.offsetHeight + 'px' : '0px'); }); }
+  if (caler.ro) { caler.ro.disconnect(); if (b) caler.ro.observe(b); }
 }
 function brancherBarre() {
+  caler();
   // 28/11/2026 (Lucile : le logo doit ramener à « Vos livres ») : sans rechargement, donc sans restaurer la page quittée
   $app.querySelectorAll('.barre .logo').forEach(l => l.onclick = e => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); arbreActif = null; accueil(); });
   const m = $app.querySelector('.menu-compte'); if (!m) return;
@@ -464,6 +487,20 @@ async function accueil() {
     if (L.etape === 'bat') return m.validation ? '' : `Bon à tirer${v} : à relire une dernière fois, puis à valider pour l’impression.`;
     if (L.etape === 'premier_jet') return `Premier jet${v} : à feuilleter et à commenter.`;
     return 'Votre livre est prêt à feuilleter.'; };
+  // 02/12/2026 (audit UX, et NOTES-INTERFACE point 9) : quand le livre attend la personne (bon à tirer à valider, premier jet à
+  // lire), il passe en premier et en bouton principal, avec la phrase qui dit quoi faire juste au-dessus ; sinon l'arbre reste devant.
+  // Un seul bouton principal par carte : le PDF quand il est prêt, sinon l'action attendue.
+  const aFaire = m => { const L = m.livre || {}; return pagesLivre(m) && ((L.etape === 'bat' && !m.validation) || L.etape === 'premier_jet'); };
+  const boutons = m => {
+    const princ = pdfPret(m) ? 'pdf' : accesLivre(m) && aFaire(m) ? 'livre' : 'arbre';
+    const b = {
+      arbre: `<button class="btn ${princ === 'arbre' ? 'btn-1' : ''}" data-o="${esc(m.id)}">Ouvrir l’arbre généalogique</button>`,
+      livre: accesLivre(m) ? `<button class="btn ${princ === 'livre' ? 'btn-1' : 'btn-2'}" data-livre="${esc(m.id)}">${ICONE_LIVRE}${libLivre(m)}</button>` : '',
+      feuil: pdfPret(m) && m.livre.pages > 0 ? `<button class="btn btn-1" data-feuil="${esc(m.id)}">${ICONE_LIVRE}Feuilleter mon livre</button>` : '',   // 03/12 : fusion avec l'audit UX
+      pdf: pdfPret(m) ? `<button class="btn ${pdfPret(m) && m.livre.pages > 0 ? '' : 'btn-1'}" data-pdf="${esc(m.id)}">Télécharger le livre (PDF)</button>` : '',
+      partager: !vuComme ? `<button class="btn" data-partager="${esc(m.id)}">Partager l’arbre</button>` : ''};
+    return (princ === 'livre' ? ['livre', 'arbre', 'partager'] : princ === 'pdf' ? ['feuil', 'pdf', 'livre', 'arbre', 'partager'] : ['arbre', 'livre', 'partager']).map(k => b[k]).join('');
+  };
   if (metas.length === 1 && !vuComme && !accesLivre(metas[0]) && !pdfPret(metas[0])) return ouvrirArbre(metas[0].id, 'client');
   marquer({p: 'accueil'});
   document.title = 'Vos livres · Vos Racines';
@@ -474,8 +511,9 @@ async function accueil() {
     ${params.get('exemplaires') === 'merci' ? '<p class="etat-livre valide">Merci, votre commande d’exemplaires est bien reçue. Vous recevez une confirmation par e-mail, puis le lien de suivi dès l’expédition.</p>' : ''}
     ${metas.length ? `<div class="grille">${metas.map(m => `<article class="livre"><h2>${esc(m.titre)}</h2><p class="st">${esc(m.sous_titre || '')}</p>${frise(m)}
       <div class="chiffres"><div><b>${m.n_ancetres || 0}</b><span>ancêtres</span></div><div><b>${m.n_personnes || 0}</b><span>personnes</span></div><div><b>${m.generations || 0}</b><span>générations</span></div></div>
-      <div class="rangee"><button class="btn btn-1" data-o="${esc(m.id)}">Ouvrir l’arbre</button>${!vuComme ? `<button class="btn" data-partager="${esc(m.id)}">Partager l’arbre</button>` : ''}${accesLivre(m) ? `<button class="btn btn-2" data-livre="${esc(m.id)}">${ICONE_LIVRE}${libLivre(m)}</button>` : ''}${pdfPret(m) && m.livre.pages > 0 ? `<button class="btn btn-1" data-feuil="${esc(m.id)}">${ICONE_LIVRE}Feuilleter mon livre</button>` : ''}${pdfPret(m) ? `<button class="btn btn-1" data-pdf="${esc(m.id)}">Télécharger le livre (PDF)</button>` : ''}</div>
-      ${accesLivre(m) && ouEnEst(m) ? `<p class="etat-livre">${esc(ouEnEst(m))}</p>` : ''}
+      ${accesLivre(m) && aFaire(m) ? `<p class="etat-livre attend">${esc(ouEnEst(m))}</p>` : ''}
+      <div class="rangee">${boutons(m)}</div>
+      ${accesLivre(m) && ouEnEst(m) && !aFaire(m) ? `<p class="etat-livre">${esc(ouEnEst(m))}</p>` : ''}
       ${m.validation ? `<p class="maj">Validé pour l’impression le ${esc(dateFr(m.validation.quand))}.</p>` : ''}
       ${pdfPret(m) && !vuComme ? blocExemplaires(m) : ''}
       <p class="maj">Mis à jour le ${esc(dateFr(m.maj))}</p></article>`).join('')}</div>`
@@ -505,8 +543,9 @@ async function pagePartage(meta) {
     $app.innerHTML = barre(meta.titre) + `<main class="page partage"><h1>Partager l’arbre</h1>
       <p>Pour faire vérifier les premières générations par un proche, envoyez-lui un lien : il verra l’arbre en lecture seule, sans créer de compte.</p>
       <ul class="petit"><li>Le lien montre l’arbre seulement : ni le livre, ni les actes, ni vos choix.</li><li>Les personnes vivantes y apparaissent comme dans votre espace, sans date ni lieu.</li><li>Toute personne qui a le lien peut voir l’arbre pendant 30 jours ; vous pouvez l’arrêter quand vous voulez.</li>${meta.livre ? '<li>Si le livre est une surprise, choisissez bien à qui vous envoyez le lien : le titre de l’arbre s’affiche.</li>' : ''}</ul>
-      ${nouveau ? `<div class="note"><label for="pt-lien"><b>Votre lien</b></label><div class="rangee"><input id="pt-lien" readonly value="${esc(lienDe(nouveau))}"><button class="btn btn-1" id="pt-copier">Copier le lien</button></div></div>` : ''}
-      <div class="rangee"><button class="btn${nouveau ? '' : ' btn-1'}" id="pt-creer">Créer un lien de partage</button><button class="btn" id="pt-retour">Retour à mes livres</button></div>
+      ${nouveau ? `<div class="note" role="status"><label for="pt-lien"><b>Votre lien est prêt.</b> Envoyez-le à la personne de votre choix :</label><input id="pt-lien" readonly value="${esc(lienDe(nouveau))}">
+        <div class="rangee pt-envoi">${navigator.share ? '<button class="btn btn-1" id="pt-partager">Envoyer…</button>' : ''}<a class="btn${navigator.share ? '' : ' btn-1'}" id="pt-mail" href="mailto:?subject=${encodeURIComponent(`L’arbre généalogique : ${meta.titre || ''}`)}&body=${encodeURIComponent(`Bonjour,\n\nVoici l’arbre généalogique de notre famille, préparé par Vos Racines. Pouvez-vous jeter un œil aux premières générations et me dire si vous voyez une erreur ?\n\n${lienDe(nouveau)}\n\nLe lien est valable 30 jours, sans compte à créer.`)}">Envoyer par e-mail</a><button class="btn" id="pt-copier">Copier le lien</button></div></div>` : ''}
+      <div class="rangee"><button class="btn${nouveau || liste.length ? '' : ' btn-1'}" id="pt-creer">${nouveau || liste.length ? 'Créer un autre lien' : 'Créer un lien de partage'}</button><button class="btn" id="pt-retour">Retour à mes livres</button></div>
       ${liste.length ? `<h2>Liens en cours</h2><ul class="pt-liste">${liste.map(x => `<li><code>…${esc(x.j.slice(-6))}</code> · valable jusqu’au ${esc(dateFr(x.expire.toDate()))} <button class="btn" data-copier="${esc(x.j)}">Copier</button> <button class="btn" data-arreter="${esc(x.j)}">Arrêter ce partage</button></li>`).join('')}</ul>` : ''}</main>`;
     brancherBarre();
     $app.querySelector('#pt-retour').onclick = () => accueil();
@@ -514,8 +553,12 @@ async function pagePartage(meta) {
       try { rendre(await S.partager(meta)); } catch (x) { console.error(x); e.target.disabled = false; e.target.textContent = 'Le lien n’a pas pu être créé, réessayer'; } };
     const copier = async (t, b) => { try { await navigator.clipboard.writeText(t); b.textContent = 'Copié'; } catch (x) { const i = $app.querySelector('#pt-lien'); if (i) i.select(); } };
     const c = $app.querySelector('#pt-copier'); if (c) c.onclick = () => copier(lienDe(nouveau), c);
+    const sh = $app.querySelector('#pt-partager'); if (sh) sh.onclick = () => navigator.share({title: `L’arbre généalogique : ${meta.titre || ''}`, text: 'Voici l’arbre généalogique de notre famille (lien valable 30 jours, sans compte à créer) :', url: lienDe(nouveau)}).catch(() => {});
     $app.querySelectorAll('[data-copier]').forEach(b => b.onclick = () => copier(lienDe(b.dataset.copier), b));
-    $app.querySelectorAll('[data-arreter]').forEach(b => b.onclick = async () => { b.disabled = true; await S.arreterPartage(b.dataset.arreter); rendre(); });
+    // 02/12/2026 (audit UX) : arrêter un partage se confirme d'un second clic (le lien envoyé cesse de marcher pour tout le monde)
+    $app.querySelectorAll('[data-arreter]').forEach(b => b.onclick = async () => {
+      if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = 'Confirmer : arrêter ce lien'; b.classList.add('btn-1'); return; }
+      b.disabled = true; try { await S.arreterPartage(b.dataset.arreter); rendre(); } catch (x) { console.error(x); b.disabled = false; b.textContent = 'L’arrêt n’a pas marché, réessayer'; } });
   };
   rendre();
 }
@@ -528,7 +571,8 @@ async function ouvrirPartage(j) {
   if (!d) { $app.innerHTML = `<main class="porte"><div class="carte-porte">${LOGO}<h1>Ce lien n’est plus valable</h1><p>Le partage a été arrêté ou a expiré. Demandez un nouveau lien à la personne qui vous l’a envoyé.</p></div></main>`; return; }
   document.title = `${d.titre} · Vos Racines`;
   $app.innerHTML = `<header class="barre">${LOGO}<span class="titre-livre">${esc(d.titre)}</span></header>
-    <div class="bandeau-admin bandeau-partage">Arbre partagé en lecture seule${d.expire ? `, jusqu’au ${esc(dateFr(d.expire))}` : ''}. Réalisé par <a href="https://vosracines.fr" target="_blank" rel="noopener">Vos Racines</a>.</div><div id="arbre"></div>`;
+    <div class="bandeau-admin bandeau-partage"><span>Arbre partagé en lecture seule${d.expire ? `, jusqu’au ${esc(dateFr(d.expire))}` : ''}. Réalisé par <a href="https://vosracines.fr" target="_blank" rel="noopener">Vos Racines</a>.</span></div><div id="arbre"></div>`;
+  caler();
   creerArbre(document.getElementById('arbre'), d, {admin: false, image: null, partage: true});
 }
 // 29/11/2026 (Laurent : « il faut une unique interface pour feuilleter le livre et l'orienter : il ne faut pas deux endroits
@@ -542,7 +586,7 @@ async function livre(meta, admin, pos = null) {
   arbreActif = {id: meta.id, version: 'relecture'};
   document.title = `Mon livre : ${meta.titre} · Vos Racines`;
   const vArbre = admin && U.admin && !vuComme ? 'admin' : 'client';
-  const bascule = `<button class="btn bascule" data-bascule title="Voir l’arbre généalogique">${ICONE_ARBRE}<span>L’arbre généalogique</span></button>`;
+  const bascule = `<button class="btn bascule" data-bascule title="Voir l’arbre généalogique">${ICONE_ARBRE}<span class="lib-long">L’arbre généalogique</span><span class="lib-court">L’arbre</span></button>`;
   if (pagesLivre(meta)) {
     $app.innerHTML = barre(meta.titre, '', bascule) + '<div id="relecture"></div>';
     ouvrirRelecture(document.getElementById('relecture'), meta, S, U, {admin, ...pos});
@@ -570,7 +614,7 @@ async function ouvrirArbre(id, version) {
   }
   const m = await S.meta(id).catch(() => null), livreOk = accesLivre(m);
   const libLivre = 'Mon livre';
-  $app.innerHTML = barre(d.titre, sel, livreOk ? `<button class="btn bascule" data-bascule title="Ouvrir mon livre">${ICONE_LIVRE}<span>${libLivre}</span></button>` : '') + '<div id="arbre"></div>';
+  $app.innerHTML = barre(d.titre, sel, livreOk ? `<button class="btn bascule" data-bascule title="Ouvrir mon livre">${ICONE_LIVRE}<span class="lib-long">${libLivre}</span><span class="lib-court">${libLivre}</span></button>` : '') + '<div id="arbre"></div>';
   brancherBarre();
   if (livreOk) $app.querySelector('[data-bascule]').onclick = async () => {
     if (m.livre && m.livre.etape === 'bat' && !('validation' in m)) m.validation = await S.validation(id).catch(() => null);

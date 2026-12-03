@@ -1115,3 +1115,46 @@ body.feuil-ouvert{overflow:hidden}
 .carte-leg .cl-aide{color:var(--ink-soft);font-size:12px;align-items:flex-start;margin-top:2px}
 .carte-leg .cl-rond{width:14px;height:14px;background:rgba(255,252,245,.25);border:1.5px solid rgba(90,58,34,.45);box-shadow:none;margin-top:1px}
 @media (max-width:719px){.carte-leg{top:180px;right:12px;max-width:150px;font-size:12px;padding:6px 10px;gap:2px}.carte-leg .cl-aide{display:none}}
+
+
+/* ---------- 02/12/2026 : audit UX (AUDIT-UX.md). Rien de retiré au-dessus, seulement des ajustements ici. */
+/* un bandeau fixe sous la barre (« Vous voyez l'espace de… », lien de partage) décale les outils de l'arbre au lieu de les couvrir */
+#arbre .vue{top:calc(56px + var(--bandeau, 0px))}
+#arbre :is(.recherche,.ensemble,.modes,.fil,.carte-pistes,.axe-collant){translate:0 var(--bandeau, 0px)}
+@media (min-width:720px){#arbre .fiche{top:calc(56px + var(--bandeau, 0px))}}
+.bandeau-admin a,.bandeau-admin .btn-lien{color:var(--ink);font-weight:600;text-decoration:underline}
+.bandeau-admin .btn-lien{min-height:44px}
+/* de 720 à 1380 px (tablette, petit portable) : la rangée « Ouvrir l'arbre en entier… Imprimer » faisait près de 1000 px et couvrait
+   toute la recherche de personne ; elle passe dans le menu « Plus », comme au téléphone */
+@media (min-width:720px) and (max-width:1379px){
+  .ensemble{flex-direction:column;align-items:flex-end;flex-wrap:nowrap}
+  .ensemble button{display:none}
+  .ensemble .ens-menu{display:block;min-height:44px;padding:0 16px}
+  .ensemble.ouvert button{display:block;width:max-content;min-height:44px}
+}
+/* la légende : son titre tient sur une ligne à côté du bouton de fermeture */
+.legende>button>span{flex:1 1 auto;min-width:0}
+.carte-pistes small{font-size:13px}
+/* tableau de bord : quand le livre attend la personne, la phrase qui dit quoi faire passe au-dessus des boutons */
+.livre .etat-livre.attend{font-weight:600;margin:0 0 12px}
+/* libellés courts dans la barre au téléphone : le bouton du livre ou de l'arbre garde un mot, pas seulement une icône */
+.barre .bascule .lib-court{display:none}
+@media (max-width:719px){.barre .bascule .lib-court{display:inline}.barre .bascule .lib-long{display:none}.barre .bascule{min-height:44px}}
+/* les formes de l'arbre au téléphone : l'icône et son nom, en petit dessous */
+@media (max-width:719px){.modes button{flex-direction:column;justify-content:center;gap:1px;padding:2px 9px;min-height:52px}.modes button span{display:inline;font-size:13px;line-height:1.1}.fil{top:188px}}
+/* les messages « Merci, c'est noté » passent sous le bouton plutôt que de se tasser à côté */
+.rl-form .note-ok:not(:empty){display:block;margin-top:8px}
+.rl-reouv-zone{margin-top:14px}
+.rl-fin-int .rl-fin-bt+.rl-reouv-zone{margin-top:16px}
+.btn-lien.confirmer{font-weight:700;color:var(--accent)}
+.pt-envoi{margin-top:10px}
+.partage .note input#pt-lien{width:100%;margin-top:8px}
+/* tablette et téléphone : 44 px au doigt pour tout ce qui se touche dans les barres du haut (avant : 36 à 40 px sur tablette) */
+@media (pointer:coarse){
+  .rl-zoom button,.relecture.compacte .rl-zoom button{min-height:44px;min-width:44px}
+  .rl-reduire,.relecture.compacte .rl-reduire,.rl-etape-zone .btn,.relecture.compacte .rl-etape-zone .btn,.rl-pastille,.barre .bascule,.periode .p-ouvrir{min-height:44px}
+  .rl-plus{display:inline-flex;align-items:center;min-height:44px}
+  .barre .logo{min-height:44px}
+  .adm-pop button{min-height:44px}
+  .rl-poignee::before{content:"";position:absolute;inset:0 -14px;z-index:1}
+}
