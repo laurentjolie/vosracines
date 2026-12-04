@@ -542,13 +542,20 @@ async function pagePartage(meta) {
     const liste = await S.mesPartages(meta.id).catch(() => []);
     $app.innerHTML = barre(meta.titre) + `<main class="page partage"><h1>Partager l’arbre</h1>
       <p>Pour faire vérifier les premières générations par un proche, envoyez-lui un lien : il verra l’arbre en lecture seule, sans créer de compte.</p>
-      <ul class="petit"><li>Le lien montre l’arbre seulement : ni le livre, ni les actes, ni vos choix.</li><li>Les personnes vivantes y apparaissent comme dans votre espace, sans date ni lieu.</li><li>Toute personne qui a le lien peut voir l’arbre pendant 30 jours ; vous pouvez l’arrêter quand vous voulez.</li>${meta.livre ? '<li>Si le livre est une surprise, choisissez bien à qui vous envoyez le lien : le titre de l’arbre s’affiche.</li>' : ''}</ul>
+      <ul class="petit"><li>Le lien montre l’arbre seulement : ni le livre, ni les actes, ni vos choix.</li><li>Les personnes vivantes y apparaissent comme dans votre espace, sans date ni lieu.</li><li>Toute personne qui a le lien peut voir l’arbre pendant 30 jours (un an pour le lien d’un carton) ; vous pouvez l’arrêter quand vous voulez.</li>${meta.livre ? '<li>Si le livre est une surprise, choisissez bien à qui vous envoyez le lien : le titre de l’arbre s’affiche.</li>' : ''}</ul>
       ${nouveau ? `<div class="note" role="status"><label for="pt-lien"><b>Votre lien est prêt.</b> Envoyez-le à la personne de votre choix :</label><input id="pt-lien" readonly value="${esc(lienDe(nouveau))}">
         <div class="rangee pt-envoi">${navigator.share ? '<button class="btn btn-1" id="pt-partager">Envoyer…</button>' : ''}<a class="btn${navigator.share ? '' : ' btn-1'}" id="pt-mail" href="mailto:?subject=${encodeURIComponent(`L’arbre généalogique : ${meta.titre || ''}`)}&body=${encodeURIComponent(`Bonjour,\n\nVoici l’arbre généalogique de notre famille, préparé par Vos Racines. Pouvez-vous jeter un œil aux premières générations et me dire si vous voyez une erreur ?\n\n${lienDe(nouveau)}\n\nLe lien est valable 30 jours, sans compte à créer.`)}">Envoyer par e-mail</a><button class="btn" id="pt-copier">Copier le lien</button></div></div>` : ''}
       <div class="rangee"><button class="btn${nouveau || liste.length ? '' : ' btn-1'}" id="pt-creer">${nouveau || liste.length ? 'Créer un autre lien' : 'Créer un lien de partage'}</button><button class="btn" id="pt-retour">Retour à mes livres</button></div>
+      <h2>Un carton à imprimer</h2>
+      <p>Pour ceux qui préfèrent le papier : une feuille A4 à imprimer et plier en deux, avec un code à scanner qui ouvre l’arbre sur le téléphone. À glisser dans une enveloppe, ou sous le sapin. Le lien du carton reste valable un an.</p>
+      <div class="rangee"><button class="btn" id="pt-carton">Préparer le carton</button></div>
       ${liste.length ? `<h2>Liens en cours</h2><ul class="pt-liste">${liste.map(x => `<li><code>…${esc(x.j.slice(-6))}</code> · valable jusqu’au ${esc(dateFr(x.expire.toDate()))} <button class="btn" data-copier="${esc(x.j)}">Copier</button> <button class="btn" data-arreter="${esc(x.j)}">Arrêter ce partage</button></li>`).join('')}</ul>` : ''}</main>`;
     brancherBarre();
     $app.querySelector('#pt-retour').onclick = () => accueil();
+    // 04/12/2026 (Laurent, idée reprise de Branchette) : un carton A4 à plier en deux, avec un QR code vers un lien d'un an
+    $app.querySelector('#pt-carton').onclick = async e => { const bt = e.target; bt.disabled = true; bt.textContent = 'Préparation du carton…';
+      try { const j = await S.partager(meta, 365); await carton(meta, lienDe(j), new Date(Date.now() + 365 * 864e5)); rendre(); }
+      catch (x) { console.error(x); bt.disabled = false; bt.textContent = 'Le carton n’a pas pu être préparé, réessayer'; } };
     $app.querySelector('#pt-creer').onclick = async e => { e.target.disabled = true; e.target.textContent = 'Création du lien…';
       try { rendre(await S.partager(meta)); } catch (x) { console.error(x); e.target.disabled = false; e.target.textContent = 'Le lien n’a pas pu être créé, réessayer'; } };
     const copier = async (t, b) => { try { await navigator.clipboard.writeText(t); b.textContent = 'Copié'; } catch (x) { const i = $app.querySelector('#pt-lien'); if (i) i.select(); } };
@@ -561,6 +568,37 @@ async function pagePartage(meta) {
       b.disabled = true; try { await S.arreterPartage(b.dataset.arreter); rendre(); } catch (x) { console.error(x); b.disabled = false; b.textContent = 'L’arrêt n’a pas marché, réessayer'; } });
   };
   rendre();
+}
+
+// 04/12/2026 : le carton à imprimer (A4 à l'italienne, plié en deux : à droite la face, à gauche le dos). Le QR code est tracé
+// en SVG par vendor/qrcode.js (qrcode-generator 1.4.4, Kazuhiko Arase, licence MIT), chargé seulement ici.
+const chargerQR = () => window.qrcode ? Promise.resolve(window.qrcode) : new Promise((ok, ko) => {
+  const sc = document.createElement('script'); sc.src = 'vendor/qrcode.js'; sc.onload = () => ok(window.qrcode); sc.onerror = ko; document.head.appendChild(sc); });
+async function qrSVG(texte) {
+  const Q = await chargerQR(), q = Q(0, 'M'); q.addData(texte); q.make();
+  const n = q.getModuleCount(), m = 2; let d = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c + m} ${r + m}h1v1h-1z`;
+  return `<svg class="ct-qr" viewBox="0 0 ${n + 2 * m} ${n + 2 * m}" shape-rendering="crispEdges" role="img" aria-label="Code à scanner"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#2A231D"/></svg>`;
+}
+async function carton(meta, lien, jusqua) {
+  const qr = await qrSVG(lien), court = lien.replace(/^https?:\/\//, '');
+  const z = document.createElement('div'); z.id = 'carton'; z.setAttribute('role', 'dialog'); z.setAttribute('aria-label', 'Carton à imprimer');
+  z.innerHTML = `<div class="ct-outils"><button class="btn btn-1" id="ct-imprimer">Imprimer</button><button class="btn" id="ct-fermer">Fermer</button>
+      <span class="ct-aide">A4 à l’italienne, sans marges si possible ; puis pliez la feuille en deux le long des pointillés.</span></div>
+    <div class="ct-cadre"><div class="ct-feuille">
+      <section class="ct-dos"><p>Cet arbre généalogique a été réalisé par <b>Vos Racines</b>, à partir des registres paroissiaux et d’état civil.</p>
+        <p>Le code ouvre l’arbre en lecture seule, sans compte à créer${jusqua ? `, jusqu’au ${esc(dateFr(jusqua))}` : ''}.</p><p class="ct-site">vosracines.fr</p></section>
+      <section class="ct-face"><p class="ct-sur">L’arbre généalogique</p><h1>${esc(meta.titre || 'de notre famille')}</h1>${meta.sous_titre ? `<p class="ct-sous">${esc(meta.sous_titre)}</p>` : ''}
+        ${qr}<p class="ct-mode">Scannez ce code avec l’appareil photo de votre téléphone</p><p class="ct-lien">${esc(court)}</p></section>
+    </div></div>`;
+  document.body.appendChild(z); document.body.classList.add('avec-carton');
+  const ajuster = () => { const f = z.querySelector('.ct-feuille'), c = z.querySelector('.ct-cadre'); f.style.transform = ''; const k = Math.min(1, (c.clientWidth - 16) / f.offsetWidth);
+    f.style.transform = `scale(${k})`; c.style.height = (f.offsetHeight * k + 16) + 'px'; };
+  const fermer = () => { removeEventListener('resize', ajuster); z.remove(); document.body.classList.remove('avec-carton'); };
+  addEventListener('resize', ajuster); ajuster();
+  z.querySelector('#ct-imprimer').onclick = () => window.print();
+  z.querySelector('#ct-fermer').onclick = fermer;
+  return new Promise(ok => z.querySelector('#ct-fermer').addEventListener('click', ok));
 }
 
 // Page publique d'un lien de partage : pas de connexion, l'arbre en lecture seule

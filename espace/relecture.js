@@ -687,7 +687,8 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
   // 29/11/2026 (Laurent : « réduire les deux encarts du haut en un seul ») : une seule barre porte le titre, la consigne,
   // le zoom et le bouton d'étape ; réduite, elle ne garde que le titre, le zoom et le bouton.
   const corps = el.querySelector('.rl-corps'), btR = el.querySelector('.rl-reduire');
-  let compact = innerHeight < 900; try { const v = localStorage.getItem('vr-rl-compact'); if (v) compact = v === '1'; } catch (e) {}
+  let compact = true; try {   // 04/12/2026 (épuration) : en-tête réduit par défaut partout ; le lecteur le déplie s'il veut
+  const v = localStorage.getItem('vr-rl-compact'); if (v) compact = v === '1'; } catch (e) {}
   function majCompact() { rel.classList.toggle('compacte', compact); btR.textContent = compact ? 'Déplier l’en-tête' : 'Réduire l’en-tête'; btR.setAttribute('aria-expanded', String(!compact)); }
   btR.onclick = () => { compact = !compact; majCompact(); try { localStorage.setItem('vr-rl-compact', compact ? '1' : '0'); } catch (e) {} };
   majCompact();

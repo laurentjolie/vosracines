@@ -1192,4 +1192,58 @@ body.feuil-ouvert{overflow:hidden}
 .carte-gen .cg-lib{min-width:190px;text-align:center;font-weight:600;font-size:15px;padding:0 6px}
 .carte-arcs{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
 .carte-arcs path{fill:none;stroke-width:calc(2.6px * var(--ka,1));vector-effect:non-scaling-stroke;stroke-linecap:round;opacity:.85}
-@media (max-width:719px){.carte-gen{left:12px;right:96px;transform:none;bottom:136px;justify-content:space-between;padding:4px}.carte-gen .cg-lib{min-width:0;flex:1;font-size:13px;line-height:1.25}.carte-gen button{width:40px;height:40px;flex:none}}
+@media (max-width:719px){.carte-gen{left:12px;right:96px;transform:none;bottom:76px;justify-content:space-between;padding:4px}.carte-gen .cg-lib{min-width:0;flex:1;font-size:13px;line-height:1.25}.carte-gen button{width:40px;height:40px;flex:none}}
+
+/* 04/12/2026 : carton à imprimer (page de partage). Couleurs fixes : c'est du papier, même en mode sombre. */
+#carton{position:fixed;inset:0;z-index:10000;background:#2A241F;overflow:auto;padding:16px}
+#carton .ct-outils{display:flex;flex-wrap:wrap;gap:8px;align-items:center;max-width:1123px;margin:0 auto 12px}
+#carton .ct-aide{color:#F1E9DA;font:14px var(--f-ui);flex-basis:100%}
+#carton .ct-cadre{max-width:1123px;margin:0 auto;overflow:hidden}
+#carton .ct-feuille{width:297mm;height:210mm;display:flex;background:#fff;color:#2A231D;transform-origin:0 0;box-shadow:0 6px 30px rgba(0,0,0,.35);font-family:var(--f-ui)}
+#carton .ct-feuille section{width:50%;box-sizing:border-box;padding:16mm 14mm;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+#carton .ct-dos{border-right:1px dashed #b9ab97;justify-content:flex-end!important;font-size:11pt;color:#6B5E50;line-height:1.45}
+#carton .ct-dos p{margin:0 0 6px;max-width:95mm}
+#carton .ct-site{margin-top:6mm!important;font-family:var(--f-display);font-size:14pt;color:#9A4A36}
+#carton .ct-sur{margin:0;font-size:10pt;letter-spacing:.22em;text-transform:uppercase;color:#9A4A36}
+#carton .ct-face h1{margin:4mm 0 2mm;font-family:var(--f-display);font-weight:500;font-size:24pt;line-height:1.15;color:#2A231D}
+#carton .ct-sous{margin:0 0 4mm;font-size:12pt;color:#6B5E50}
+#carton .ct-qr{width:68mm;height:68mm;margin:6mm 0 4mm}
+#carton .ct-mode{margin:0;font-size:12pt}
+#carton .ct-lien{margin:3mm 0 0;font-size:7.5pt;color:#6B5E50;word-break:break-all;max-width:110mm}
+@media print{
+  @page{size:A4 landscape;margin:0}
+  body.avec-carton>*:not(#carton){display:none!important}
+  body.avec-carton{background:#fff!important}
+  #carton{position:static;background:none;padding:0;overflow:visible}
+  #carton .ct-outils{display:none}
+  #carton .ct-cadre{max-width:none;height:auto!important;overflow:visible}
+  #carton .ct-feuille{transform:none!important;box-shadow:none}
+}
+
+/* ===== 04/12/2026 : épuration de l'arbre (Laurent : « primordial pour l'ensemble de notre produit »). Une seule rangée
+   d'outils en haut, un seul bouton « Plus », plus de panneau flottant propre à la carte, pas de + et − au doigt. ===== */
+.ensemble{flex-direction:column;align-items:flex-end;flex-wrap:nowrap}
+.ensemble button{display:none}
+.ensemble .ens-menu{display:block}
+.ensemble.ouvert button{display:block;width:max-content}
+.legende .carte-pistes{display:flex;gap:8px;align-items:center;margin:8px 0 4px;cursor:pointer}
+.legende .carte-pistes[hidden],.legende .carte-aide[hidden]{display:none}
+.legende .carte-pistes small{color:var(--ink-soft)}
+.legende .carte-aide{margin:0 0 8px;font-size:13px;color:var(--ink-soft)}
+@media (pointer:coarse){.zoom [data-a=plus],.zoom [data-a=moins]{display:none}}
+@media (max-width:719px){
+  .ensemble{top:68px}
+  .ensemble.ouvert [data-a=tout],.ensemble.ouvert [data-a=imprimer]{display:none}
+  .recherche{width:52px;transition:width .2s}
+  .recherche input{padding-left:44px;color:transparent}
+  .recherche input::placeholder{color:transparent}
+  .recherche:focus-within{width:calc(100vw - 24px);z-index:20}
+  .recherche:focus-within input{color:var(--ink)}
+  .recherche:focus-within input::placeholder{color:var(--ink-soft)}
+  .modes{top:68px;left:70px}
+  .fil{top:132px}
+}
+@media (min-width:720px){.modes{top:68px;left:364px}.fil{top:124px}}
+.recherche svg{pointer-events:none}
+@media (pointer:coarse){.rl-zoom{display:none}}   /* au doigt, on pince pour agrandir */
+@media (max-width:400px){.modes button{padding:2px 6px}.modes{left:64px}}

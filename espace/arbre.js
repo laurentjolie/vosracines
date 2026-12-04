@@ -111,15 +111,14 @@ export function creerArbre(racineEl, data, opt = {}) {
     <button data-a="moi" class="moi" aria-label="Revenir à ${esc(egoNom)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg><span>Revenir à ${esc(egoNom)}</span></button>
   </div>
   <div class="flottant legende"><button aria-expanded="true"><span>Légende<span class="leg-plus"> : couleurs, preuves et traits</span></span><span class="leg-bande" aria-hidden="true">${['l1','l2','l3','l4'].map((l, i) => `<span><i style="background:var(--${l})"></i><span class="leg-nom">${esc(nomLignee(i).replace(/^.*: les /, ''))}</span></span>`).join('')}</span></button><div class="corps">
+    <label class="carte-pistes" hidden><input type="checkbox" checked> Afficher aussi les pistes <small>(lieux sans acte)</small></label><p class="carte-aide" hidden>Sur la carte, plus le cercle est grand, plus il y a d’actes ; un chiffre réunit des lieux proches, zoomez pour les séparer.</p>
     <ul>${['l1','l2','l3','l4'].map((l, i) => `<li><span class="sw" style="background:var(--${l})"></span>${esc(nomLignee(i))}</li>`).join('')}</ul>
     <ul>${['acte','piste','hypothese','famille'].map(n => `<li><span class="preuve mot ${PREUVE[n][1]}">${PREUVE[n][4]}</span><span><b>${PREUVE[n][2]}</b> : ${PREUVE[n][3]}</span></li>`).join('')}
     <li><span style="width:16px;text-align:center">🔒</span><span>Personne vivante : seul le prénom est affiché</span></li></ul>
     <p class="leg-titre">Les personnes bien documentées</p><ul><li><span class="sw pepite-sw"></span><span>Halo doré : une personne sur qui on en sait davantage (guerre, décoration, presse, justice, voyage, histoire de famille)</span></li></ul>
     <p class="leg-titre">Les traits entre parents et enfants</p>
     <ul>${['acte','piste','hypothese','famille'].map(n => `<li><svg width="44" height="10" aria-hidden="true"><path d="M2 5 H42" stroke="var(--ink-soft)" stroke-width="${LIEN[n].w}" stroke-linecap="round" ${LIEN[n].d ? `stroke-dasharray="${LIEN[n].d}"` : ''}/></svg><span>${LIEN[n].lib}</span></li>`).join('')}</ul></div></div>
-  <div class="flottant carte-leg" hidden aria-label="Couleurs des points de la carte">${['l1','l2','l3','l4'].map((l, i) => `<span><i style="background:var(--${l})"></i>${esc(nomLignee(i).replace(/^.*: /, ''))}</span>`).join('')}<span class="cl-aide"><i class="cl-rond"></i>plus le cercle est grand, plus il y a d’actes ; un chiffre réunit des lieux proches, zoomez pour les séparer</span></div>
   <div class="flottant carte-gen" hidden role="group" aria-label="Génération montrée sur la carte"><button data-gen="-" aria-label="Génération plus récente">←</button><span class="cg-lib" aria-live="polite">Toutes les générations</span><button data-gen="+" aria-label="Génération plus ancienne">→</button></div>
-  <label class="flottant carte-pistes" hidden><input type="checkbox" checked> Afficher aussi les pistes <small>(lieux sans acte)</small></label>
   <aside class="fiche" hidden aria-label="Fiche de la personne"></aside>`;
   const vue = racineEl.querySelector('.vue'), scene = racineEl.querySelector('.scene'), svg = scene.querySelector('svg'),
         cartesEl = scene.querySelector('.cartes'), fiche = racineEl.querySelector('.fiche'), fil = racineEl.querySelector('.fil');
@@ -229,7 +228,7 @@ export function creerArbre(racineEl, data, opt = {}) {
     finirDecor(); vusCles = {}; bornes = null; positions = {}; secteurs = []; friseInfo = null; if (typeof majPeriode === 'function' && mode !== 'frise') perEl.hidden = true;
     vue.dataset.mode = mode;
     if (mode !== 'carte' && k > 2) k = 1;   // on quitte la carte après un zoom profond : les autres formes ne dépassent pas 2
-    { const cl = racineEl.querySelector('.carte-leg'); if (cl) cl.hidden = mode !== 'carte'; }
+    { const cl = racineEl.querySelector('.carte-aide'); if (cl) cl.hidden = mode !== 'carte'; }   // 04/12/2026 (épuration) : l'aide de la carte vit dans la légende
     { const cg = racineEl.querySelector('.carte-gen'); if (cg) cg.hidden = mode !== 'carte'; }
     { const cp = racineEl.querySelector('.carte-pistes'); if (cp) { cp.hidden = mode !== 'carte'; const x = cp.querySelector('input'); x.checked = pistesCarte; x.onchange = () => { pistesCarte = x.checked; try { localStorage.setItem('vr-carte-pistes', pistesCarte ? '1' : '0'); } catch (er) {} dessiner(); }; } }
     if (mode === 'roue') dessinerRoue(); else if (mode === 'frise') dessinerFrise(); else if (mode === 'carte') dessinerCarte(); else dessinerArbre();
@@ -1327,7 +1326,7 @@ export function creerArbre(racineEl, data, opt = {}) {
   if (!bulleVue) {
     // 02/12/2026 (audit UX) : à la souris, on ne parle ni de toucher ni de pincer
     const doigt = matchMedia('(pointer:coarse)').matches;
-    const b = document.createElement('div'); b.className = 'bulle'; b.textContent = doigt ? 'Touchez une personne pour lire sa fiche. Pincez ou utilisez + et − pour agrandir.' : 'Cliquez sur une personne pour lire sa fiche. Faites glisser l’arbre pour vous déplacer ; + et − pour agrandir.';
+    const b = document.createElement('div'); b.className = 'bulle'; b.textContent = doigt ? 'Touchez une personne pour lire sa fiche.' : 'Cliquez sur une personne pour lire sa fiche.';   // 04/12/2026 (épuration) : une seule consigne
     racineEl.appendChild(b); const off = () => { b.remove(); try { localStorage.setItem('vr-bulle', '1'); } catch (e) {} vue.removeEventListener('pointerdown', off); };
     vue.addEventListener('pointerdown', off); setTimeout(off, 9000);
   }

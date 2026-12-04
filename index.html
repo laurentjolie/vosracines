@@ -27,6 +27,8 @@
 .lv-aller{font:14.5px var(--f-ui);color:var(--ink-soft);margin:12px 0 0;text-align:center}
 .lv-aller a{color:inherit}
 @media (max-width:720px){.lv-pages img,.lv-pages.seule img{width:100%;max-width:none}.lv-pages .lv-d{display:none}.lv-nav{width:40px;height:40px}.lv-num{min-width:0}}
+/* 04/12/2026 : l'arbre généalogique d'exemple sur l'accueil */
+#arbre-exemple .ae-intro{max-width:720px}#arbre-exemple .ae-cadre{display:block;width:100%;height:560px;border:1px solid var(--line);border-radius:14px;background:#FBF6EC;margin-top:18px}#arbre-exemple .ae-plein{margin-top:8px;font:15px var(--f-ui)}@media (max-width:600px){#arbre-exemple .ae-cadre{height:520px}}
 </style>
 <title>Livre de généalogie personnalisé : l’histoire de votre famille à offrir | Vos Racines</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -395,6 +397,16 @@ dialog.loupe button{display:inline-block;margin:0;min-height:48px;padding:0 22px
 </div>
 
 <main>
+  <!-- 04/12/2026 (Laurent, idée reprise de Branchette) : l'arbre généalogique d'exemple à manipuler, juste sous le livre -->
+  <section id="arbre-exemple" style="background:var(--paper-2)">
+    <div class="wrap">
+      <p class="rub">Avec le livre</p>
+      <h2>L’arbre généalogique de la famille, en ligne.</h2>
+      <p class="ae-intro">Chaque livre vient avec son arbre généalogique à parcourir : en arbre, en roue, sur une frise ou sur la carte, génération après génération. Essayez avec la famille du livre d’exemple.</p>
+      <iframe class="ae-cadre" loading="lazy" src="espace/exemple.html" title="Arbre généalogique d’exemple, à parcourir"></iframe>
+      <p class="ae-plein"><a href="espace/exemple.html" target="_blank" rel="noopener">Ouvrir en plein écran</a></p>
+    </div>
+  </section>
   <section>
     <div class="wrap">
       <p class="rub">À qui l'offrir</p>
