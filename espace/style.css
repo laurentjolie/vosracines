@@ -1183,3 +1183,13 @@ body.feuil-ouvert{overflow:hidden}
 .pg-toast-bt{margin-left:8px;border:0;background:none;color:inherit;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;padding:2px 4px;pointer-events:auto}
 .pg-toast:has(.pg-toast-bt){pointer-events:auto}
 .pg-toast:has(.pg-toast-bt){animation-duration:9s}
+
+/* 04/12/2026 : la carte par génération (flèches) et les arcs vers le lieu de l'enfant */
+.carte-gen{left:50%;transform:translateX(-50%);bottom:80px;display:flex;align-items:center;gap:6px;padding:6px;border-radius:999px;z-index:12}
+.carte-gen[hidden]{display:none}
+.carte-gen button{width:44px;height:44px;border-radius:50%;border:1.5px solid var(--line-strong);background:var(--paper);color:var(--ink);font-size:20px;line-height:1;cursor:pointer;display:grid;place-items:center}
+.carte-gen button:disabled{opacity:.35;cursor:default}
+.carte-gen .cg-lib{min-width:190px;text-align:center;font-weight:600;font-size:15px;padding:0 6px}
+.carte-arcs{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
+.carte-arcs path{fill:none;stroke-width:calc(2.6px * var(--ka,1));vector-effect:non-scaling-stroke;stroke-linecap:round;opacity:.85}
+@media (max-width:719px){.carte-gen{left:12px;right:96px;transform:none;bottom:136px;justify-content:space-between;padding:4px}.carte-gen .cg-lib{min-width:0;flex:1;font-size:13px;line-height:1.25}.carte-gen button{width:40px;height:40px;flex:none}}
