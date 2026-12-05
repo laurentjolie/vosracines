@@ -388,6 +388,15 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
   // Une ligne corrigée devient un commentaire « correction » (citation = l'ancienne ligne, texte « Remplacer par : « … » ») ;
   // le titre et le mot d'ouverture s'enregistrent dans les choix du livre quand ils sont ouverts, sinon en commentaire aussi.
   const viaChoix = T => (T.type === 'titre' || T.type === 'mot') && !!C && C.dispo;
+  // 05/12/2026 (Laurent : le mot de Grany « pas pris en compte » alors que le livre l'était) : un titre ou un mot enregistré AVANT la
+  // dernière version du livre a déjà été repris (ou corrigé) par cette version ; la page montre alors le texte imprimé, pas l'ancien.
+  // Un champ changé pendant cette visite reste montré tel quel.
+  const frais = new Set();
+  const perime = champ => {
+    if (frais.has(champ)) return false;
+    try { const c = C && C.choix && C.choix.maj; const t = !c ? 0 : c.toMillis ? c.toMillis() : c.seconds ? c.seconds * 1000 : c instanceof Date ? c.getTime() : Date.parse(c);
+      const l = Date.parse((meta.livre || {}).maj || ''); return !!(t && l && t < l); } catch (e) { return false; }
+  };
   const modifiable = T => viaChoix(T) || !verrou();
   const cleT = T => T.type === 'ligne' ? 'l:' + T.i : T.type;
   function cibleDe(span) {
@@ -408,13 +417,13 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
       const l = m.lignes.find(l => !prises.has(l.i) && !m.special.has(l.i) && (l.t === r.citation || norm(l.t) === c)); if (l) prises.set(l.i, r);
     }
     const deRetour = (imprime, r) => ({imprime, courant: lireCorr(r.texte), source: 'retour', r, mien: r.auteur === U.email});
-    const tc = C && C.dispo ? C.titreChoisi() : null;
+    const tc = C && C.dispo && !perime('titre') ? C.titreChoisi() : null;
     if (m.titre) {
       const imp = m.titre.texte;
       out.set('titre', tc && norm(tc.titre) !== norm(imp) ? {imprime: imp, courant: tc.titre, source: 'choix', mien: true} : rTitre ? deRetour(imp, rTitre) : {imprime: imp, courant: null});
     }
     if (m.mot) {
-      const imp = m.mot.texte, cm = C && C.dispo ? String(C.choix.mot || '').trim() : '';
+      const imp = m.mot.texte, cm = C && C.dispo && !perime('mot') ? String(C.choix.mot || '').trim() : '';
       out.set('mot', cm && norm(cm) !== norm(imp) ? {imprime: imp, courant: cm, source: 'choix', mien: true} : rMot ? deRetour(imp, rMot) : {imprime: imp, courant: null});
     }
     for (const [i, r] of prises) out.set('l:' + i, deRetour(m.lignes[i].t, r));
@@ -625,7 +634,7 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
     if (viaChoix(T)) {
       const pareil = norm(v) === norm(e.imprime);
       if (T.type === 'titre') { const p = pareil ? C.P.titres.find(t => norm(t.titre) === norm(v)) : null; await C.definir('titre', pareil ? (p ? p.id : '') : 'libre:' + v.slice(0, 190)); }
-      else await C.definir('mot', pareil ? '' : v.slice(0, 3900));
+      else { frais.add('mot'); await C.definir('mot', pareil ? '' : v.slice(0, 3900)); }
       return;
     }
     const ancien = e.imprime, texte = TEXTE_CORR(v), r = e.r && e.mien ? e.r : null;
@@ -763,7 +772,7 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
   }
   const choixPrets = Promise.all([veutChoix ? chargerChoix(meta, S, U, {livre: true}).catch(e => { console.error(e); return null; }) : null, motCherche, admin && veutChoix ? blocRecus(meta, S, U).catch(() => '') : '']).then(([c, nMot, recus]) => {
     if (!el.isConnected) return;
-    C = c; pageMot = nMot;
+    C = c; pageMot = nMot; if (C && C.ecouter) C.ecouter(ch => frais.add(ch));
     const ok = !!C && C.dispo, bat = etape === 'bat';
     const ouvert = nom => nom in plis ? !!plis[nom] : false;
     garderPosition(() => {
