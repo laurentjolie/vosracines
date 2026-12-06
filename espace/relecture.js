@@ -772,7 +772,10 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
   }
   const choixPrets = Promise.all([veutChoix ? chargerChoix(meta, S, U, {livre: true}).catch(e => { console.error(e); return null; }) : null, motCherche, admin && veutChoix ? blocRecus(meta, S, U).catch(() => '') : '']).then(([c, nMot, recus]) => {
     if (!el.isConnected) return;
-    C = c; pageMot = nMot; if (C && C.ecouter) C.ecouter(ch => frais.add(ch));
+    C = c; pageMot = nMot;
+    // 06/12/2026 : l'écoute des changements se déclenchait aussi à l'affichage des blocs, et l'ancien mot de Grany revenait. On ne
+    // marque « récent » qu'un enregistrement réel : la date du choix est alors celle de maintenant.
+    if (C && C.sauver) { const s0 = C.sauver; C.sauver = async (...a) => { const r = await s0(...a); if (C.choix) C.choix.maj = new Date(); return r; }; }
     const ok = !!C && C.dispo, bat = etape === 'bat';
     const ouvert = nom => nom in plis ? !!plis[nom] : false;
     garderPosition(() => {
