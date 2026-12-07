@@ -102,7 +102,7 @@ export async function chargerChoix(meta, S, U, opt = {}) {
   const corps = nom => {
     if (nom === 'titre') return `<p class="aide">Quelques propositions, ou le titre de votre choix.${opt.livre ? ' Vous pouvez aussi cliquer sur le titre de la couverture, page 1, et le réécrire sur place.' : ''}</p>
       <div class="or-titres" role="radiogroup" aria-label="Le titre">${P.titres.map(t => `<label class="or-titre ${choix.titre === t.id ? 'choisie' : ''}"><input type="radio" name="titre" value="${esc(t.id)}" ${choix.titre === t.id ? 'checked' : ''}>${t.reco ? RECO : ''}<b>${esc(t.titre)}</b>${t.sous_titre ? `<small>${esc(t.sous_titre)}</small>` : ''}${t.pourquoi ? `<span class="or-pq"><em>Pourquoi ce titre ?</em> ${esc(t.pourquoi)}</span>` : ''}</label>`).join('')}
-        <label class="or-titre libre ${choix.titre.startsWith('libre:') ? 'choisie' : ''}"><input type="radio" name="titre" value="libre" ${choix.titre.startsWith('libre:') ? 'checked' : ''}><b>Votre titre</b><input type="text" id="ch-titre-libre" maxlength="120" aria-label="Votre titre" placeholder="Écrivez le titre que vous aimeriez" value="${esc(choix.titre.startsWith('libre:') ? choix.titre.slice(6) : '')}"></label></div>`;
+        <label class="or-titre libre ${choix.titre.startsWith('libre:') ? 'choisie' : ''}"><input type="radio" name="titre" value="libre" ${choix.titre.startsWith('libre:') ? 'checked' : ''}><b>Votre titre</b><input type="text" id="ch-titre-libre" maxlength="120" aria-label="Votre titre" placeholder="Écrivez le titre que vous aimeriez" value="${esc(choix.titre.startsWith('libre:') ? choix.titre.slice(6) : '')}"><span class="rangee or-titre-ok-l"><button type="button" class="btn btn-2" data-titre-ok>Valider ce titre</button><span class="or-titre-msg" role="status"></span></span></label></div>`;
     if (nom === 'theme') return `<p class="aide">${nombre(P.themes.length)}, le même texte.</p>
       <div class="or-grille" role="radiogroup" aria-label="Le style du livre">${P.themes.map(t => carteChoix('theme', t, choix.theme === t.id)).join('') || '<p class="petit">Les styles arrivent bientôt.</p>'}</div>`;
     if (nom === 'couverture') return `<p class="aide">Un type de couverture ; « Autre chose » si vous avez votre idée ou votre document.</p>
@@ -240,6 +240,14 @@ export async function chargerChoix(meta, S, U, opt = {}) {
         choix.images = [...new Set([...choix.images, u])]; C.redessiner('images'); C.sauver('images').catch(() => {}); return; }
       const ru = t.closest('[data-rurl]'); if (ru) { choix.images = choix.images.filter(i => i !== ru.dataset.rurl); C.redessiner('images'); C.sauver('images').catch(() => {}); }
     });
+    // 06/12/2026 (Laurent : « il faudrait peut-être un bouton valider sur la case où on choisit son propre titre ») : enregistrement immédiat et confirmé
+    el.addEventListener('click', e => { const b = e.target.closest('[data-titre-ok]'); if (!b) return; e.preventDefault(); e.stopPropagation();
+      const i = el.querySelector('#ch-titre-libre'), msg = b.parentElement.querySelector('.or-titre-msg'), v = ((i && i.value) || '').trim();
+      if (!v) { if (i) i.focus(); if (msg) msg.textContent = 'Écrivez d’abord votre titre.'; return; }
+      const r = el.querySelector('input[name=titre][value=libre]'); if (r) r.checked = true;
+      choix.titre = 'libre:' + v; cocher('titre'); majValeur('titre'); prevenir('titre'); clearTimeout(minuteur); enAttente = null;
+      if (msg) msg.textContent = 'Enregistrement…';
+      C.sauver('titre').then(() => { if (msg) msg.textContent = 'Titre enregistré. Il sera sur le livre à sa prochaine version.'; }).catch(() => { if (msg) msg.textContent = 'Ce n’est pas enregistré. Réessayez dans un instant.'; }); }, true);
     el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'ch-url') { e.preventDefault(); const b = el.querySelector('[data-ajurl]'); if (b) b.click(); } if (e.key === 'Enter' && e.target.id === 'ch-titre-libre') { e.preventDefault(); vider(); } });
     addEventListener('pagehide', vider);
   };

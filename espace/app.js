@@ -153,6 +153,8 @@ async function sourceFirebase() {
     visites: async depuis => (await fb.getDocs(fb.query(fb.collection(db, 'visites'), fb.where('cree', '>=', depuis)))).docs.map(d => { const x = d.data(); return {id: d.id, src: x.src || '', ref: x.ref || '', cree: x.cree && x.cree.toDate ? x.cree.toDate().toISOString() : ''}; }),
     suivis: async () => (await fb.getDocs(fb.collection(db, 'suivi'))).docs.filter(d => !d.id.startsWith('_')).map(d => ({...JSON.parse(d.data().d), maj: d.data().maj || ''})),
     travail: async () => { const d = await fb.getDoc(fb.doc(db, 'suivi', '_travail')); return d.exists() ? {...JSON.parse(d.data().d), maj: d.data().maj || ''} : null; },
+    // 07/12/2026 (Laurent : voir les livres imprimés et leur livraison) : commandes Lulu relues par HQ (impressions.py)
+    impressions: async () => { const d = await fb.getDoc(fb.doc(db, 'suivi', '_impression')); return d.exists() ? {...JSON.parse(d.data().d), maj: d.data().maj || ''} : null; },
     // 29/11/2026 (Laurent : « une file d'attente des tickets… pour ne rien oublier ») : la file des chantiers, tenue sur HQ
     chantiers: async () => { const d = await fb.getDoc(fb.doc(db, 'suivi', '_chantiers')); return d.exists() ? {...JSON.parse(d.data().d), maj: d.data().maj || ''} : null; },
     demanderChantier: texte => fb.addDoc(fb.collection(db, 'chantiers_demandes'), {texte, par: U.email, quand: fb.serverTimestamp()}),
@@ -236,6 +238,7 @@ async function sourceDev() {   // données locales pour essayer l'interface sans
     suivis: async () => { try { return await (await fetch('dev/suivi.json')).json(); } catch (e) { return []; } },
     travail: async () => { try { return await (await fetch('dev/travail.json')).json(); } catch (e) { return null; } },
     chantiers: async () => { try { return await (await fetch('dev/chantiers.json')).json(); } catch (e) { return null; } },
+    impressions: async () => { try { return await (await fetch('dev/impression.json')).json(); } catch (e) { return null; } },
     demanderChantier: async () => {},
   };
 }
@@ -791,7 +794,7 @@ async function pageChantiers() {
   const ligne = (t, sec) => `<li class="ch-t"><div class="ch-l1"><span class="ch-id">${esc(t.id || '')}</span><b>${esc(t.titre || '')}</b><span class="ch-qui">${esc(QUI[t.qui] || t.qui || '')}</span></div>
     ${t.demande ? `<div class="ch-dem">${esc(t.demande)}</div>` : ''}<div class="ch-meta">${esc([sec === 'en-cours' && t.debut ? 'depuis ' + t.debut : '', sec === 'fait' && t.fini ? 'fini ' + t.fini : '', t.tentatives && t.tentatives !== '0' ? t.tentatives + ' tentative(s)' : '', 'créé ' + (t.cree || '')].filter(Boolean).join(' · '))}</div></li>`;
   $app.innerHTML = barre() + `<main class="page large"><div class="admin">
-    <nav class="rail" aria-label="Administration"><button data-t="clients">Clients</button><button data-t="archiviste">Archiviste</button><button data-t="chantiers" aria-current="true">Chantiers</button></nav>
+    <nav class="rail" aria-label="Administration"><button data-t="clients">Clients</button><button data-t="archiviste">Archiviste</button><button data-t="chantiers" aria-current="true">Chantiers</button><button data-t="impressions">Impressions</button></nav>
     <section class="chantiers"><h1>Chantiers</h1>
       <form class="ch-ajout" id="ch-form"><label class="etiq" for="ch-txt">Une demande, une idée, un défaut : une ligne suffit</label>
         <div class="rangee"><input id="ch-txt" type="text" required maxlength="500" placeholder="Ex. : sur la carte, afficher le nom des communes au survol"><button class="btn btn-1" type="submit">Ajouter</button></div>
@@ -805,10 +808,43 @@ async function pageChantiers() {
     try { await S.demanderChantier(t); i.value = ''; f.querySelector('#ch-ok').textContent = 'Merci, c’est noté : HQ en fait un ticket dans les cinq minutes.'; }
     catch (e) { console.error(e); f.querySelector('#ch-ok').textContent = 'Pas enregistré, réessayez dans un instant.'; } };
 }
+// 07/12/2026 (Laurent : « sur mon interface admin, j'aimerais voir les livres commandés sous forme papier et où ils en sont de la livraison »)
+async function pageImpressions() {
+  document.title = 'Impressions · Vos Racines';
+  let I = null, arbres = [];
+  try { [I, arbres] = await Promise.all([S.impressions ? S.impressions() : null, S.tousArbres().catch(() => [])]); } catch (e) { console.warn(e); }
+  const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  const j = d => { if (!d) return ''; const x = new Date(String(d).slice(0, 10) + 'T12:00:00'); return x.getDate() + ' ' + MOIS[x.getMonth()]; };
+  const fourchette = ([a, b] = []) => !a ? '' : (!b || a === b) ? 'le ' + j(a) : 'entre le ' + j(a) + ' et le ' + j(b);
+  const COUL = {SHIPPED: 'sv-ok', IN_PRODUCTION: 'sv-rep', PRODUCTION_READY: 'sv-rep', PRODUCTION_DELAYED: 'sv-att', CREATED: 'sv-att', UNPAID: 'sv-att', PAYMENT_IN_PROGRESS: 'sv-att'};
+  const pourQui = ref => { const m = String(ref || '').match(/^(.*?)-(V\d+)(?:-.*)?$/); const a = m && arbres.find(x => x.id === m[1]);
+    return a ? [a.sous_titre || '', m[2]].filter(Boolean).join(' · ') : ''; };
+  const aujourdhui = new Date().toISOString().slice(0, 10);
+  const etat = c => c.code === 'SHIPPED' && c.arrivee && c.arrivee[1] && c.arrivee[1] < aujourdhui ? 'Expédiée, sans doute livrée' : c.etat;
+  const cmd = c => `<li class="sv-d"><span class="sv-badge ${COUL[c.code] || 'sv-off'}">${esc(etat(c))}${c.change ? `<small>depuis le ${esc(j(c.change))}</small>` : ''}</span>
+    <div class="sv-quoi"><b>${c.code === 'SHIPPED' ? 'Arrivée prévue ' : 'Livraison prévue '}${esc(fourchette(c.arrivee))}</b>
+      <div class="petit">Commande Lulu n° ${esc(c.id)}, passée le ${esc(j(c.cree))} · pour ${esc(c.pour)}, ${esc(c.ville)} · ${esc(c.envoi)}${c.total ? ` · ${esc(String(c.total).replace('.', ','))} € TTC` : ''}</div>
+      <ul style="list-style:none;padding:0;margin:10px 0 0;display:grid;gap:8px">${(c.lignes || []).map(l => `<li style="display:flex;gap:10px;align-items:center">
+        ${l.vignette ? `<img src="${esc(l.vignette)}" alt="" width="40" height="56" loading="lazy" style="object-fit:cover;border-radius:3px;border:1px solid var(--line);flex:none">` : ''}
+        <div><b>${esc(l.titre)}</b>${pourQui(l.ref) ? ` <span class="petit">(${esc(pourQui(l.ref))})</span>` : ''}
+          <div class="petit">${esc(l.qte)} exemplaire${l.qte > 1 ? 's' : ''}, ${esc(l.format)}${l.suivi ? ` · <a href="${esc(l.suivi)}" target="_blank" rel="noopener">suivre le colis${l.colis ? ' ' + esc(l.colis) : ''}</a>` : ''}</div></div></li>`).join('')}</ul></div></li>`;
+  const C = (I && I.commandes) || [];
+  const enCours = C.filter(c => !['SHIPPED', 'CANCELED', 'REJECTED'].includes(c.code)), parties = C.filter(c => c.code === 'SHIPPED'), autres = C.filter(c => ['CANCELED', 'REJECTED'].includes(c.code));
+  const bloc = (t, L) => L.length ? `<h2 class="sv-h2">${t} <small>(${L.length})</small></h2><ul class="sv-dem">${L.map(cmd).join('')}</ul>` : '';
+  $app.innerHTML = barre() + `<main class="page large"><div class="admin">
+    <nav class="rail" aria-label="Administration"><button data-t="clients">Clients</button><button data-t="archiviste">Archiviste</button><button data-t="chantiers">Chantiers</button><button data-t="impressions" aria-current="true">Impressions</button></nav>
+    <section><h1>Impressions</h1>
+      ${I ? (C.length ? bloc('En préparation', enCours) + bloc('Expédiées', parties) + bloc('Annulées ou refusées', autres) : '<p>Aucune commande d’impression.</p>')
+          + `<p class="petit">Commandes chez l’imprimeur Lulu, relues par HQ toutes les dix minutes ; dernier changement le ${esc(j(I.maj))} à ${esc(String(I.maj || '').slice(11, 16).replace(':', ' h '))}.</p>` : '<p>Pas encore de données : HQ les envoie dans les dix minutes.</p>'}
+    </section></div></main>`;
+  brancherBarre();
+  $app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => pageAdmin(b.dataset.t));
+}
 async function pageAdmin(onglet) {
   if (onglet === 'arbres') onglet = 'clients';
   marquer({p: 'admin', o: onglet});
   if (onglet === 'chantiers') return pageChantiers();
+  if (onglet === 'impressions') return pageImpressions();
   document.title = 'Administration · Vos Racines';
   const [arbres, comptes, suivis, travail, visites] = await Promise.all([S.tousArbres(), S.comptes(), S.suivis ? S.suivis().catch(() => []) : [], S.travail ? S.travail().catch(() => null) : null, S.visites ? S.visites(new Date(Date.now() - 31 * 864e5)).catch(e => { console.warn(e); return []; }) : []]);
   // 02/11/2026 (D1) : étape du livre et validation du bon à tirer, visibles dans l'onglet Clients
@@ -877,7 +913,7 @@ async function pageAdmin(onglet) {
     return ligne(c.nom || c.emails[0], (as.length ? as.map(x => pourDe(x) + court(x)).join(' · ') : court(a)) + (passesCourt ? ' · ' + passesCourt : ''), a, a && a.validation, menuP,
       (c.nom + ' ' + c.emails.join(' ') + ' ' + c.arbres.map(titre).join(' ')).toLowerCase(), ferme); };
   $app.innerHTML = barre() + `<main class="page large"><div class="admin">
-    <nav class="rail" aria-label="Administration"><button data-t="clients" aria-current="${onglet === 'clients'}">Clients</button><button data-t="archiviste" aria-current="${onglet === 'archiviste'}">Archiviste</button><button data-t="chantiers" aria-current="${onglet === 'chantiers'}">Chantiers</button></nav>
+    <nav class="rail" aria-label="Administration"><button data-t="clients" aria-current="${onglet === 'clients'}">Clients</button><button data-t="archiviste" aria-current="${onglet === 'archiviste'}">Archiviste</button><button data-t="chantiers" aria-current="${onglet === 'chantiers'}">Chantiers</button><button data-t="impressions">Impressions</button></nav>
     <section>${onglet === 'archiviste' ? `<h1>Archiviste</h1><div id="suivi"></div>` : `<h1>Clients</h1>
       ${blocTravail(travail)}
       <div class="kpis" id="kpis"></div>

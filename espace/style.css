@@ -1247,3 +1247,6 @@ body.feuil-ouvert{overflow:hidden}
 .recherche svg{pointer-events:none}
 @media (pointer:coarse){.rl-zoom{display:none}}   /* au doigt, on pince pour agrandir */
 @media (max-width:400px){.modes button{padding:2px 6px}.modes{left:64px}}
+/* 06/12/2026 : bouton « Valider ce titre » dans la case du titre libre */
+.or-titre-ok-l{margin-top:8px;align-items:center;gap:10px;flex-wrap:wrap}
+.or-titre-msg{font-size:14px;color:var(--ink-soft)}
