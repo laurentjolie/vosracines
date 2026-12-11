@@ -151,7 +151,7 @@ async function sourceFirebase() {
     },
     // 18/11/2026 : visites du site (mesure d'audience de la page d'accueil), lecture admin
     visites: async depuis => (await fb.getDocs(fb.query(fb.collection(db, 'visites'), fb.where('cree', '>=', depuis)))).docs.map(d => { const x = d.data(); return {id: d.id, src: x.src || '', ref: x.ref || '', cree: x.cree && x.cree.toDate ? x.cree.toDate().toISOString() : ''}; }),
-    suivis: async () => (await fb.getDocs(fb.collection(db, 'suivi'))).docs.filter(d => !d.id.startsWith('_')).map(d => ({...JSON.parse(d.data().d), maj: d.data().maj || ''})),
+    suivis: async () => { const ds = (await fb.getDocs(fb.collection(db, 'suivi'))).docs; const v = ds.find(d => d.id === '_ventes'); try { window.__ventes = v ? JSON.parse(v.data().d) : []; } catch (e) { window.__ventes = []; } return ds.filter(d => !d.id.startsWith('_')).map(d => ({...JSON.parse(d.data().d), maj: d.data().maj || ''})); },   // 11/12/2026 : ventes d'exemplaires (suivi/_ventes) pour les compteurs
     travail: async () => { const d = await fb.getDoc(fb.doc(db, 'suivi', '_travail')); return d.exists() ? {...JSON.parse(d.data().d), maj: d.data().maj || ''} : null; },
     // 07/12/2026 (Laurent : voir les livres imprimés et leur livraison) : commandes Lulu relues par HQ (impressions.py)
     impressions: async () => { const d = await fb.getDoc(fb.doc(db, 'suivi', '_impression')); return d.exists() ? {...JSON.parse(d.data().d), maj: d.data().maj || ''} : null; },
@@ -727,11 +727,15 @@ function dessinerVisites(el, visites, comptes) {
 function dessinerKpis(el, suivis, arbres) {
   const jour = d => { const t = typeof d === 'number' ? (d < 1e12 ? d * 1000 : d) : Date.parse(d); return isNaN(t) ? null : new Date(new Date(t).toDateString()).getTime(); };
   const paye = x => x.paiement === 'paid' && (+x.montant || 0) > 0;
+  // 11/12/2026 : les exemplaires comptent dans le chiffre d'affaires (net des remboursements) ; un acheteur d'exemplaires qui n'a pas payé de livre compte une fois parmi les clients payants
+  const ventes = (window.__ventes || []).filter(x => (+x.montant || 0) > 0);
+  const dejaPayants = new Set(suivis.filter(paye).map(x => String(x.email || x.offreur_email || '').toLowerCase()));
+  const vus = new Set(); const ventesPremieres = ventes.slice().sort((a, b) => String(a.quand).localeCompare(String(b.quand))).filter(x => { const e = String(x.email || '').toLowerCase(); if (!e || dejaPayants.has(e) || vus.has(e)) return false; vus.add(e); return true; });
   const series = [
     ['Inscriptions', suivis.map(x => [jour(x.cree), 1]), v => String(v)],
-    ['Clients payants', suivis.filter(paye).map(x => [jour(x.cree), 1]), v => String(v)],
+    ['Clients payants', [...suivis.filter(paye).map(x => [jour(x.cree), 1]), ...ventesPremieres.map(x => [jour(x.quand), 1])], v => String(v)],
     ['Livres finis', arbres.filter(a => a.validation && a.validation.quand).map(a => [jour(a.validation.quand), 1]), v => String(v)],
-    ['Chiffre d’affaires', suivis.filter(paye).map(x => [jour(x.cree), (+x.montant || 0) / 100]), v => v.toLocaleString('fr-FR', {maximumFractionDigits: 0}) + ' €'],
+    ['Chiffre d’affaires', [...suivis.filter(paye).map(x => [jour(x.cree), (+x.montant || 0) / 100]), ...ventes.map(x => [jour(x.quand), +x.montant || 0])], v => v.toLocaleString('fr-FR', {maximumFractionDigits: 0}) + ' €'],
   ].map(([t, ev, f]) => [t, ev.filter(e => e[0] !== null), f]);
   const tous = series.flatMap(s => s[1].map(e => e[0])); if (!tous.length) { el.hidden = true; return; }
   const J = 864e5, fin = jour(Date.now()), debut = Math.min(...tous) - J, n = Math.round((fin - debut) / J) + 1;
