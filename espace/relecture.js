@@ -17,7 +17,7 @@ const jourFr = d => { if (!d) return ''; const x = new Date(d); return isNaN(x) 
 export function etatLivre(a) {
   const L = a.livre || {}, v = L.version ? ' ' + L.version : '';
   if (L.etape === 'premier_jet') return `premier jet${v}`;
-  if (L.etape === 'bat') return a.validation ? `bon à tirer${v} validé pour l’impression le ${quandFr(a.validation.quand)} par ${a.validation.par}${a.validation.version && a.validation.version !== L.version ? ` (validation donnée sur la version ${a.validation.version})` : ''}` : `bon à tirer${v}, en attente de la validation du client`;
+  if (L.etape === 'bat') return a.validation ? `bon à tirer${v} validé le ${quandFr(a.validation.quand)} par ${a.validation.par}${a.validation.version && a.validation.version !== L.version ? ` (validation donnée sur la version ${a.validation.version})` : ''}` : `bon à tirer${v}, en attente de la validation du client`;
   return `version${v}, étape non précisée`;
 }
 export async function telechargerPdf(meta, S, b) {
@@ -829,8 +829,8 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
     // (HQ lance la correction sans attendre) ; valider sans ces corrections reste possible, en petit.
     if (ouverts) { demanderFinBat(b, ouverts); return; }
     demander({titre: 'Avez-vous fini votre relecture ?',
-      texte: 'En validant, vous nous dites que vous n’avez plus de remarque : le livre est bon pour l’impression tel que vous le voyez, et vous pourrez télécharger le PDF. Si une remarque vous revient ensuite, vous pourrez rouvrir votre relecture une fois, tant que l’impression n’est pas lancée.',
-      oui: 'Oui, j’ai fini : je valide pour l’impression', non: 'Pas encore'}, b);
+      texte: 'En validant, vous nous dites que vous n’avez plus de remarque, et votre livre est terminé tel que vous le voyez : vous pourrez télécharger le PDF et, si vous le souhaitez, commander des exemplaires reliés. Si une remarque vous revient ensuite, vous pourrez rouvrir votre relecture une fois, tant qu’aucun exemplaire n’est commandé.',
+      oui: 'Oui, j’ai fini : je valide mon livre', non: 'Pas encore'}, b);
     brancherValider();
   }
   function brancherValider() {
@@ -840,7 +840,7 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
         await S.valider(meta.id, L.version || '');
         validation = (await S.validation(meta.id).catch(() => null)) || {par: U.email, quand: new Date().toISOString(), version: L.version || ''};
         meta.validation = validation; poserRef(null); masquerActions(); notes.classList.remove('ouvert'); if (editeur && !viaChoix(editeur.T)) editeur.fermer();
-        modale.hidden = true; modale.innerHTML = ''; majEtape(); afficher(); annoncer('Livre validé pour l’impression.');
+        modale.hidden = true; modale.innerHTML = ''; majEtape(); afficher(); annoncer('Livre validé.');
       } catch (err) { console.error(err); e.target.disabled = false; modale.querySelector('.msg-erreur').textContent = 'La validation n’a pas été enregistrée. Réessayez dans un instant ; si cela recommence, écrivez-nous.'; }
     };
   }
@@ -848,23 +848,23 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
     const les = n === 1 ? 'la' : 'les', rq = n === 1 ? 'votre remarque' : `vos ${n} remarques`;
     if (finiBat) { demander({titre: `Nous corrigeons ${rq}`, texte: `Vous nous avez dit le ${esc(quandFr(finiBat.quand))} que vous aviez fini : nous ${les} prenons en compte et vous envoyons la version corrigée, que vous n’aurez plus qu’à valider.`, oui: 'D’accord', non: 'Fermer', action: async () => {}}, b); return; }
     demander({titre: `Vous avez ${n === 1 ? 'une remarque' : `${n} remarques`} en attente`,
-      texte: `Avant l’impression, nous devons d’abord ${les} corriger. <b>Vous avez fini votre relecture ?</b> Dites-le-nous : nous corrigeons tout de suite et vous envoyons la version corrigée, que vous n’aurez plus qu’à valider. Sinon, continuez : vous pouvez encore ajouter des remarques.`,
+      texte: `Avant de terminer le livre, nous devons d’abord ${les} corriger. <b>Vous avez fini votre relecture ?</b> Dites-le-nous : nous corrigeons tout de suite et vous envoyons la version corrigée, que vous n’aurez plus qu’à valider. Sinon, continuez : vous pouvez encore ajouter des remarques.`,
       oui: 'J’ai fini : corrigez le livre', non: 'Pas encore, je continue ma relecture', erreur: 'Ce n’est pas enregistré. Réessayez dans un instant ; si cela recommence, écrivez-nous.',
       action: async () => { await S.finirRelecture(meta.id, L.version || ''); finiBat = {par: U.email, quand: new Date().toISOString(), version: L.version || ''}; majEtape(); annoncer('Relecture terminée : nous corrigeons le livre.'); }}, b);
     const r = modale.querySelector('.rangee');
-    r.insertAdjacentHTML('afterend', '<p class="petit rl-sans"><button type="button" class="rl-lien" data-sans>Valider quand même pour l’impression, sans ces corrections (elles ne seront pas faites)</button></p>');
-    modale.querySelector('[data-sans]').onclick = () => { demander({titre: 'Valider sans ces corrections ?', texte: `Le livre partira à l’impression tel que vous le voyez, sans ${rq}.`, oui: 'Oui, je valide sans ces corrections', non: 'Non, revenir'}, b); brancherValider(); };
+    r.insertAdjacentHTML('afterend', '<p class="petit rl-sans"><button type="button" class="rl-lien" data-sans>Valider quand même, sans ces corrections (elles ne seront pas faites)</button></p>');
+    modale.querySelector('[data-sans]').onclick = () => { demander({titre: 'Valider sans ces corrections ?', texte: `Le livre sera terminé tel que vous le voyez, sans ${rq}.`, oui: 'Oui, je valide sans ces corrections', non: 'Non, revenir'}, b); brancherValider(); };
   }
   function demanderFinPJ(b) {
-    demander({titre: 'Vous avez fini de lire ce premier jet ?', texte: 'Nous reprenons tout de suite vos commentaires et vos corrections, et nous vous envoyons le bon à tirer : c’est lui que vous validerez pour l’impression.',
+    demander({titre: 'Vous avez fini de lire ce premier jet ?', texte: 'Nous reprenons tout de suite vos commentaires et vos corrections, et nous vous envoyons le bon à tirer : c’est lui que vous validerez.',
       oui: 'Oui, j’ai fini', non: 'Pas encore', erreur: 'Ce n’est pas enregistré. Réessayez dans un instant ; si cela recommence, écrivez-nous.',
       action: async () => { await S.finirPremierJet(meta.id, L.version || ''); finiPJ = {par: U.email, quand: new Date().toISOString(), version: L.version || ''}; majEtape(); annoncer('Relecture du premier jet terminée.'); }}, b);
   }
   function majCompte() {
     // 29/11/2026 : avec des remarques en attente, les deux boutons disent « J'ai fini ma relecture » (la confirmation propose la correction)
     const n0 = mesOuverts();
-    zone.querySelectorAll('[data-valider]').forEach(x => x.innerHTML = n0 ? '<span>J’ai fini<span class="rl-long"> ma relecture</span></span>' : '<span>Je valide<span class="rl-long"> pour l’impression</span><span class="rl-court"> le livre</span></span>');
-    finEl.querySelectorAll('[data-valider]').forEach(x => x.textContent = n0 ? 'J’ai fini ma relecture' : 'Je valide le livre pour l’impression');
+    zone.querySelectorAll('[data-valider]').forEach(x => x.innerHTML = n0 ? '<span>J’ai fini<span class="rl-long"> ma relecture</span></span>' : '<span>Je valide<span class="rl-long"> mon livre</span><span class="rl-court"> le livre</span></span>');
+    finEl.querySelectorAll('[data-valider]').forEach(x => x.textContent = n0 ? 'J’ai fini ma relecture' : 'Je valide mon livre');
     const c = finEl.querySelector('.rl-fin-etat'); if (!c) return;
     const n = n0;
     c.textContent = n ? `Vous avez ${n === 1 ? 'une remarque ou correction' : `${n} remarques ou corrections`} en attente : nous ${n === 1 ? 'la' : 'les'} corrigeons d’abord et vous envoyons la version corrigée, que vous validerez ensuite.` : 'Vous n’avez aucune remarque en attente.';
@@ -876,7 +876,7 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
   function majEtape() {
     form.hidden = verrou(); pagesEl.classList.toggle('corrigeable', !verrou());
     let ferme = notes.querySelector('.rl-ferme');
-    if (verrou() && !ferme) { notes.insertAdjacentHTML('afterbegin', '<p class="rl-ferme">Vous avez validé ce livre pour l’impression. Vos commentaires restent visibles ci-dessous ; pour en ajouter, rouvrez votre relecture (bouton « Reprendre ma relecture », à la fin du livre), tant que l’impression n’est pas lancée.</p>'); }
+    if (verrou() && !ferme) { notes.insertAdjacentHTML('afterbegin', '<p class="rl-ferme">Vous avez validé ce livre. Vos commentaires restent visibles ci-dessous ; pour en ajouter, rouvrez votre relecture (bouton « Reprendre ma relecture », à la fin du livre), tant qu’aucun exemplaire n’est commandé.</p>'); }
     if (!verrou() && ferme) ferme.remove();
     const geste = tactile() ? 'touchez' : 'cliquez sur', Geste = geste[0].toUpperCase() + geste.slice(1);
     let haut = '', bas = '', consigne = `${Geste} un texte pour le corriger, ou laissez un commentaire.`;
@@ -892,7 +892,7 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
         bas = `<h2>Relecture terminée</h2><p><b>Relecture du premier jet terminée</b> le ${esc(quandFr(finiPJ.quand))}${admin ? ` par ${esc(finiPJ.par)}` : ''}. ${admin && !lecteur ? 'La passe vers le bon à tirer est lancée.' : 'Merci ! Nous préparons le bon à tirer avec vos commentaires et vous prévenons dès qu’il est prêt.'}</p>${choixLibres()}`;
       } else if (finiPJ === null && lecteur && S.finirPremierJet) {
         haut = `<button class="btn btn-1" data-fini-pj><span>J’ai fini<span class="rl-long"> ma relecture</span></span></button>`;
-        bas = `<h2>Vous avez fini ?</h2><p>Quand vous nous dites que vous avez fini, nous reprenons tout de suite vos commentaires et vos corrections, et nous préparons le <b>bon à tirer</b> : la version que vous relirez une dernière fois, que vous pourrez encore faire corriger, puis valider pour l’impression.</p>
+        bas = `<h2>Vous avez fini ?</h2><p>Quand vous nous dites que vous avez fini, nous reprenons tout de suite vos commentaires et vos corrections, et nous préparons le <b>bon à tirer</b> : la version que vous relirez une dernière fois, que vous pourrez encore faire corriger, puis valider.</p>
           <p class="petit">Rien ne presse : prenez le temps de tout feuilleter. C’est souvent un moment d’émotion.</p>${choixLibres()}
           <button class="btn btn-1 rl-fin-bt" data-fini-pj>J’ai fini ma relecture</button>`;
       } else if (finiPJ === null) bas = `<h2>Fin du premier jet</h2><p>Premier jet ${esc(L.version || '')} : le client dit ici quand il a fini sa relecture (bouton « J’ai fini ma relecture »).</p>`;
@@ -900,13 +900,13 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
       if (validation) {
         consigne = admin ? 'Livre validé par le client.' : 'Livre validé : il n’est plus modifiable.' + (C && C.dispo ? ' Vos choix (titre, couverture) restent ouverts.' : '');
         haut = `<button type="button" class="rl-pastille valide" data-vers-fin title="Voir le détail, à la fin du livre">Validé<span class="rl-long"> le ${esc(jourFr(validation.quand))}</span></button>${pdf ? `<button class="btn btn-1" data-pdf><span><span class="rl-long">Télécharger le </span>PDF</span></button>` : ''}`;
-        bas = `<h2>${admin && !lecteur ? 'Livre validé' : 'Votre livre est validé'}</h2><p><b>Livre validé pour l’impression</b> le ${esc(quandFr(validation.quand))}${admin || validation.par !== U.email ? ` par ${esc(validation.par)}` : ''}${admin && validation.version && validation.version !== L.version ? ` (sur la version ${esc(validation.version)}, différente de la version publiée)` : ''}. ${admin && !lecteur ? 'Le client peut télécharger le PDF.' : 'Le texte n’est plus modifiable.'}</p>
+        bas = `<h2>${admin && !lecteur ? 'Livre validé' : 'Votre livre est validé'}</h2><p><b>Livre validé</b> le ${esc(quandFr(validation.quand))}${admin || validation.par !== U.email ? ` par ${esc(validation.par)}` : ''}${admin && validation.version && validation.version !== L.version ? ` (sur la version ${esc(validation.version)}, différente de la version publiée)` : ''}. ${admin && !lecteur ? 'Le client peut télécharger le PDF.' : 'Le texte n’est plus modifiable.'}</p>
           ${pdf ? `<button class="btn btn-1 rl-fin-bt" data-pdf>Télécharger le livre (PDF)</button>` : `<p class="petit">${admin ? 'Aucun PDF publié pour ce livre : relancer publier_livre.py avec --etape bat.' : 'Le PDF n’est pas encore disponible : nous vous écrivons dès qu’il l’est.'}</p>`}
           <div class="rl-reouv-zone"></div>${choixLibres()}`;
       } else if (!peutValider) {
         consigne = 'Bon à tirer : en attente de la validation du client.';
         haut = `<span class="rl-pastille" title="En attente de la validation du client">En attente du client</span>`;
-        bas = `<h2>Validation</h2><p><b>Bon à tirer ${esc(L.version || '')}</b> : en attente de la validation du client. Le client voit ici, et dans la barre du haut, le bouton « Je valide le livre pour l’impression ».</p>`;
+        bas = `<h2>Validation</h2><p><b>Bon à tirer ${esc(L.version || '')}</b> : en attente de la validation du client. Le client voit ici, et dans la barre du haut, le bouton « Je valide mon livre ».</p>`;
       } else if (finiBat === undefined && S.finiRelecture) { finiBat = 0; S.finiRelecture(meta.id, L.version || '').then(v => { finiBat = v || null; majEtape(); }).catch(() => { finiBat = null; majEtape(); }); }
       else if (finiBat && mesOuverts()) {
         consigne = 'Relecture terminée : nous corrigeons le livre. Vous pouvez encore ajouter une remarque.';
@@ -914,22 +914,22 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
         bas = `<h2>Relecture terminée</h2><p><b>Merci !</b> Vous nous avez dit le ${esc(quandFr(finiBat.quand))} que vous aviez fini. Nous corrigeons le livre avec vos remarques et vous prévenons dès que la version corrigée est prête : vous n’aurez plus qu’à la valider.</p>${choixLibres()}`;
       } else {
         consigne = `Dernière relecture : ${geste} un texte pour le corriger, puis validez quand tout vous convient.`;
-        haut = mesOuverts() ? `<button class="btn btn-1" data-valider><span>J’ai fini<span class="rl-long"> ma relecture</span></span></button>` : `<button class="btn btn-1" data-valider><span>Je valide<span class="rl-long"> pour l’impression</span><span class="rl-court"> le livre</span></span></button>`;
+        haut = mesOuverts() ? `<button class="btn btn-1" data-valider><span>J’ai fini<span class="rl-long"> ma relecture</span></span></button>` : `<button class="btn btn-1" data-valider><span>Je valide<span class="rl-long"> mon livre</span><span class="rl-court"> le livre</span></span></button>`;
         bas = `<h2>Vous avez fini ?</h2><p class="rl-fin-etat"></p>
-          <div class="rl-fin-quoi"><p><b>Ce qui se passe quand vous validez</b></p><ol><li>Vous nous dites que le livre vous convient tel que vous le voyez.</li><li>Il part à l’impression, et vous pouvez télécharger le PDF.</li><li>Si une remarque vous revient ensuite, vous pourrez rouvrir votre relecture une fois, tant que l’impression n’est pas lancée.</li></ol></div>
+          <div class="rl-fin-quoi"><p><b>Ce qui se passe quand vous validez</b></p><ol><li>Vous nous dites que le livre vous convient tel que vous le voyez.</li><li>Il est terminé : vous pouvez télécharger le PDF et, si vous le souhaitez, commander des exemplaires reliés (39 € l’exemplaire).</li><li>Si une remarque vous revient ensuite, vous pourrez rouvrir votre relecture une fois, tant qu’aucun exemplaire n’est commandé.</li></ol></div>
           <p>Encore quelque chose à changer ? Ne validez pas tout de suite : corrigez le texte dans la page ou laissez un commentaire, nous vous envoyons la version corrigée.</p>${choixLibres()}
-          <button class="btn btn-1 rl-fin-bt" data-valider>${mesOuverts() ? 'J’ai fini ma relecture' : 'Je valide le livre pour l’impression'}</button>`;
+          <button class="btn btn-1 rl-fin-bt" data-valider>${mesOuverts() ? 'J’ai fini ma relecture' : 'Je valide mon livre'}</button>`;
       }
     } else if (etape !== 'bat' && C && C.dispo) bas = `<h2>C’est tout pour l’instant</h2><p>Vos choix et vos remarques sont enregistrés au fur et à mesure : il n’y a rien à valider ici. Nous vous écrivons dès que la suite est prête.</p>`;
     zone.innerHTML = haut; finEl.innerHTML = bas ? `<div class="rl-fin-int${validation || finiPJ ? ' valide' : ''}">${bas}</div>` : ''; finEl.hidden = !bas;
     el.querySelector('.rl-aide-t').textContent = consigne;
     modeEl.innerHTML = `<div class="rl-mode-int"><button type="button" class="rl-mode-x" data-fermer aria-label="Fermer le mode d’emploi">×</button>
-      <p><b>${etape === 'bat' ? 'Bon à tirer.' : etape === 'premier_jet' ? 'Premier jet.' : 'Votre livre.'}</b> ${etape === 'bat' ? 'C’est la dernière relecture : signalez ce qu’il faut encore changer, nous le corrigeons. Prenez le temps de tout relire, et validez seulement quand tout vous convient ; le PDF vous est alors remis.' : etape === 'premier_jet' ? 'Découvrez-le au calme, en prenant votre temps. Vos commentaires nous servent à préparer le bon à tirer : la version que vous relirez, que vous pourrez encore faire corriger, puis valider pour l’impression.' : 'Feuilletez-le et dites-nous ce que vous en pensez.'}</p>
+      <p><b>${etape === 'bat' ? 'Bon à tirer.' : etape === 'premier_jet' ? 'Premier jet.' : 'Votre livre.'}</b> ${etape === 'bat' ? 'C’est la dernière relecture : signalez ce qu’il faut encore changer, nous le corrigeons. Prenez le temps de tout relire, et validez seulement quand tout vous convient ; le PDF vous est alors remis.' : etape === 'premier_jet' ? 'Découvrez-le au calme, en prenant votre temps. Vos commentaires nous servent à préparer le bon à tirer : la version que vous relirez, que vous pourrez encore faire corriger, puis valider.' : 'Feuilletez-le et dites-nous ce que vous en pensez.'}</p>
       <ul><li><b>Corriger un texte :</b> ${tactile() ? 'touchez la ligne, puis « Modifier ce texte » (ou gardez le doigt appuyé dessus)' : 'double-cliquez sur la ligne (ou cliquez dessus, puis « Modifier ce texte »)'}. Un champ s’ouvre à sa place : écrivez, puis Entrée. La ligne corrigée reste surlignée et votre correction apparaît dans les commentaires.</li>
       <li><b>Le titre et le mot d’ouverture</b> se modifient ${tactile() ? 'en les touchant' : 'd’un seul clic'}, dans la page : ils portent un petit crayon.</li>
       <li><b>Laisser une remarque :</b> écrivez-la dans le cadre « Commentaires ». Pour viser une phrase, ${tactile() ? 'touchez sa ligne, puis « Commenter cette ligne »' : 'sélectionnez-la, puis « Commenter ce passage »'} ; pour une image, touchez son numéro.</li>
       ${veutChoix ? '<li><b>Vos choix</b> (titre, style, couverture, quatrième, images, documents) sont avant la première page, sous la couverture et après la dernière page. Chacun s’enregistre tout seul.</li>' : ''}
-      ${etape === 'bat' && peutValider && !validation ? '<li><b>Valider :</b> bouton « Je valide pour l’impression », en haut, ou à la fin du livre.</li>' : etape === 'premier_jet' && lecteur && !finiPJ ? '<li><b>Quand vous avez fini :</b> bouton « J’ai fini ma relecture », en haut, ou à la fin du livre.</li>' : ''}</ul></div>`;
+      ${etape === 'bat' && peutValider && !validation ? '<li><b>Valider :</b> bouton « Je valide mon livre », en haut, ou à la fin du livre.</li>' : etape === 'premier_jet' && lecteur && !finiPJ ? '<li><b>Quand vous avez fini :</b> bouton « J’ai fini ma relecture », en haut, ou à la fin du livre.</li>' : ''}</ul></div>`;
     el.querySelectorAll('[data-valider]').forEach(b => b.onclick = () => demanderValidation(b));
     el.querySelectorAll('[data-fini-pj]').forEach(b => b.onclick = () => demanderFinPJ(b));
     el.querySelectorAll('.rl-etape-zone [data-pdf], .rl-fin [data-pdf]').forEach(b => b.onclick = () => telechargerPdf(meta, S, b));
@@ -943,7 +943,7 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
     if (zr && validation && !L.imprime && S.devalider && validation.par === U.email && lecteur) (S.reouvert ? S.reouvert(meta.id) : Promise.resolve(false)).catch(() => true).then(deja => {
       if (!zr.isConnected || zr.firstChild) return;
       if (deja) { zr.innerHTML = `<p class="petit rl-reouv">Une remarque vous revient ? Répondez simplement au dernier mail de l’archiviste : nous verrons ensemble s’il faut rouvrir la relecture.</p>`; return; }
-      zr.innerHTML = `<p class="petit">Une remarque vous revient ? Tant que l’impression n’est pas lancée, vous pouvez rouvrir votre relecture une fois.</p>
+      zr.innerHTML = `<p class="petit">Une remarque vous revient ? Tant qu’aucun exemplaire n’est commandé, vous pouvez rouvrir votre relecture une fois.</p>
         <button class="btn" data-rouvrir>Reprendre ma relecture</button><p class="msg-erreur" role="alert"></p>`;
       zr.querySelector('[data-rouvrir]').onclick = async e => {
         e.target.disabled = true;

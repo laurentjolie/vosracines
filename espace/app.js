@@ -487,7 +487,7 @@ async function accueil() {
   const libLivre = m => m.validation ? 'Revoir mon livre validé' : 'Ouvrir mon livre';
   const ouEnEst = m => { const L = m.livre || {}, v = L.version ? ' ' + L.version : '';
     if (!pagesLivre(m)) return 'Votre livre se prépare : choisissez déjà son titre, son style et sa couverture.';
-    if (L.etape === 'bat') return m.validation ? '' : `Bon à tirer${v} : à relire une dernière fois, puis à valider pour l’impression.`;
+    if (L.etape === 'bat') return m.validation ? '' : `Bon à tirer${v} : à relire une dernière fois, puis à valider.`;
     if (L.etape === 'premier_jet') return `Premier jet${v} : à feuilleter et à commenter.`;
     return 'Votre livre est prêt à feuilleter.'; };
   // 02/12/2026 (audit UX, et NOTES-INTERFACE point 9) : quand le livre attend la personne (bon à tirer à valider, premier jet à
@@ -518,7 +518,7 @@ async function accueil() {
       ${accesLivre(m) && aFaire(m) ? `<p class="etat-livre attend">${esc(ouEnEst(m))}</p>` : ''}
       <div class="rangee">${boutons(m)}</div>
       ${accesLivre(m) && ouEnEst(m) && !aFaire(m) ? `<p class="etat-livre">${esc(ouEnEst(m))}</p>` : ''}
-      ${m.validation ? `<p class="maj">Validé pour l’impression le ${esc(dateFr(m.validation.quand))}.</p>` : ''}
+      ${m.validation ? `<p class="maj">Validé le ${esc(dateFr(m.validation.quand))}.</p>` : ''}
       ${pdfPret(m) && !vuComme ? blocExemplaires(m) : ''}
       <p class="maj">Mis à jour le ${esc(dateFr(m.maj))}</p></article>`).join('')}</div>`
     : c.inscription ? `<p><b>Votre inscription est confirmée.</b> Notre archiviste vous écrit par e-mail pour rassembler ce que vous savez de la famille. Votre arbre généalogique apparaîtra ici dès qu’il comptera une dizaine d’ancêtres.</p><p>Une question ? <a href="mailto:${CONTACT}">${CONTACT}</a></p>`
