@@ -501,10 +501,11 @@ async function accueil() {
       livre: accesLivre(m) ? `<button class="btn ${princ === 'livre' ? 'btn-1' : 'btn-2'}" data-livre="${esc(m.id)}">${ICONE_LIVRE}${libLivre(m)}</button>` : '',
       feuil: pdfPret(m) && m.livre.pages > 0 ? `<button class="btn btn-1" data-feuil="${esc(m.id)}">${ICONE_LIVRE}Feuilleter mon livre</button>` : '',   // 03/12 : fusion avec l'audit UX
       pdf: pdfPret(m) ? `<button class="btn ${pdfPret(m) && m.livre.pages > 0 ? '' : 'btn-1'}" data-pdf="${esc(m.id)}">Télécharger le livre (PDF)</button>` : '',
-      partager: !vuComme ? `<button class="btn" data-partager="${esc(m.id)}">Partager l’arbre</button>` : ''};
-    return (princ === 'livre' ? ['livre', 'arbre', 'partager'] : princ === 'pdf' ? ['feuil', 'pdf', 'livre', 'arbre', 'partager'] : ['arbre', 'livre', 'partager']).map(k => b[k]).join('');
+      partager: !vuComme ? `<button class="btn" data-partager="${esc(m.id)}">Partager l’arbre</button>` : '',
+      actes: m.n_actes > 0 ? `<button class="btn" data-actes="${esc(m.id)}">Dossier des actes (${m.n_actes})</button>` : ''};   // 18/12/2026 : actes reçus par mail
+    return (princ === 'livre' ? ['livre', 'arbre', 'actes', 'partager'] : princ === 'pdf' ? ['feuil', 'pdf', 'livre', 'arbre', 'actes', 'partager'] : ['arbre', 'livre', 'actes', 'partager']).map(k => b[k]).join('');
   };
-  if (metas.length === 1 && !vuComme && !accesLivre(metas[0]) && !pdfPret(metas[0])) return ouvrirArbre(metas[0].id, 'client');
+  if (metas.length === 1 && !vuComme && !accesLivre(metas[0]) && !pdfPret(metas[0]) && !(metas[0].n_actes > 0)) return ouvrirArbre(metas[0].id, 'client');
   marquer({p: 'accueil'});
   document.title = 'Vos livres · Vos Racines';
   $app.innerHTML = barre() + `<main class="page accueil-espace">
@@ -525,6 +526,7 @@ async function accueil() {
     ${metas.length ? `<p class="mot-fin">Un souvenir, une photo, une question ? Écrivez-nous à <a href="mailto:${CONTACT}">${CONTACT}</a> : nous lisons tout, et nous vous répondons nous-mêmes.</p>` : ''}</main>`;
   brancherBarre();
   $app.querySelectorAll('[data-o]').forEach(b => b.onclick = () => ouvrirArbre(b.dataset.o, 'client'));
+  $app.querySelectorAll('[data-actes]').forEach(b => b.onclick = () => dossierActes(metas.find(m => m.id === b.dataset.actes)));
   $app.querySelectorAll('[data-livre]').forEach(b => b.onclick = () => livre(metas.find(m => m.id === b.dataset.livre), false));
   $app.querySelectorAll('[data-pdf]').forEach(b => b.onclick = () => telechargerPdf(metas.find(m => m.id === b.dataset.pdf), S, b));
   $app.querySelectorAll('[data-feuil]').forEach(b => b.onclick = async () => { const m = metas.find(x => x.id === b.dataset.feuil);
@@ -640,6 +642,27 @@ async function livre(meta, admin, pos = null) {
 }
 const relecture = livre;
 const dateFr = d => { if (!d) return ''; const x = new Date(d); return isNaN(x) ? d : x.toLocaleDateString('fr-FR', {day: 'numeric', month: 'long', year: 'numeric'}); };
+
+// 18/12/2026 (Laurent) : dossier des actes. Chaque acte envoyé par mail (abonnement « Un ancêtre par semaine ») y entre :
+// liste JSON dans arbres/<id>/images/_actes, image dans arbres/<id>/images/<img>, écrits depuis HQ (tools/archiviste/abonnements.py).
+async function dossierActes(meta) {
+  marquer({p: 'actes', id: meta.id});
+  document.title = `Dossier des actes : ${meta.titre} · Vos Racines`;
+  $app.innerHTML = '<div class="chargement">Chargement des actes…</div>';
+  let L = [];
+  try { let v = (await S.image(meta.id, '_actes')) || '[]'; if (!v.trim().startsWith('[')) v = await (await fetch(v)).text(); L = JSON.parse(v); } catch (e) { console.error(e); }
+  L.sort((a, b) => (b.le || '').localeCompare(a.le || ''));
+  $app.innerHTML = barre() + `<main class="page dossier-actes"><button class="btn" data-retour>← Retour</button>
+    <h1>Dossier des actes</h1><p class="st">${esc(meta.titre)} : ${L.length} acte${L.length > 1 ? 's' : ''} reçu${L.length > 1 ? 's' : ''}, du plus récent au plus ancien.</p>
+    ${L.length ? L.map((x, i) => `<article class="acte"><p class="maj">Reçu le ${esc(dateFr(x.le))}</p><h2>${esc(x.titre)}</h2>
+      <figure><img data-img="${esc(x.img)}" alt="Image de l’acte : ${esc(x.titre)}" loading="lazy"></figure>
+      <p class="histoire">${esc(x.histoire || '').replace(/\n+/g, '</p><p class="histoire">')}</p>
+      <details><summary>Transcription et explication</summary><pre class="texte-acte">${esc(x.texte || '')}</pre></details></article>`).join('')
+    : '<p>Les actes que nous vous envoyons par mail viendront se ranger ici.</p>'}</main>`;
+  brancherBarre();
+  $app.querySelector('[data-retour]').onclick = () => accueil();
+  for (const im of $app.querySelectorAll('img[data-img]')) S.image(meta.id, im.dataset.img).then(u => { if (u) im.src = u; }).catch(() => {});
+}
 
 async function ouvrirArbre(id, version) {
   marquer({p: 'arbre', id, v: version});

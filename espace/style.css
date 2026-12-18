@@ -1254,3 +1254,9 @@ body.feuil-ouvert{overflow:hidden}
 .adm-inscrits{max-width:760px}
 .adm-inscrits th,.adm-inscrits td{text-align:left}
 .adm-inscrits .btn-lien{font-size:inherit;padding:0;text-align:left;word-break:break-all}
+
+/* 18/12/2026 : dossier des actes */
+.dossier-actes .acte{border-top:1px solid var(--line, rgba(42,35,29,.16));padding:18px 0;margin:8px 0}
+.dossier-actes figure{margin:10px 0}.dossier-actes figure img{max-width:100%;height:auto;border-radius:4px;display:block}
+.dossier-actes .histoire{line-height:1.6}.dossier-actes .texte-acte{white-space:pre-wrap;font-family:inherit;font-size:.95em;line-height:1.5}
+.dossier-actes details summary{cursor:pointer;margin:8px 0}
