@@ -1250,3 +1250,7 @@ body.feuil-ouvert{overflow:hidden}
 /* 06/12/2026 : bouton « Valider ce titre » dans la case du titre libre */
 .or-titre-ok-l{margin-top:8px;align-items:center;gap:10px;flex-wrap:wrap}
 .or-titre-msg{font-size:14px;color:var(--ink-soft)}
+.inscrits{margin:0 0 18px}
+.adm-inscrits{max-width:760px}
+.adm-inscrits th,.adm-inscrits td{text-align:left}
+.adm-inscrits .btn-lien{font-size:inherit;padding:0;text-align:left;word-break:break-all}

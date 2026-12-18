@@ -674,6 +674,22 @@ const cleEmail = e => {
   if (d === 'gmail.com') l = l.split('+')[0].replace(/\./g, '');
   return l + '@' + d;
 };
+// 16/12/2026 (Laurent : « voir la liste des derniers signup ») : inscriptions gratuites du site (comptes.inscription), les plus récentes d'abord.
+// État : « confirmée » quand la personne a cliqué le lien et que HQ a créé sa commande (inscription_traitee), sinon « lien pas encore cliqué ».
+// Un clic sur l'adresse filtre la liste des clients sur cette personne.
+function dessinerInscrits(el, comptes) {
+  const L = comptes.filter(c => c.inscription && c.inscription.demande).sort((a, b) => String(b.inscription.demande).localeCompare(String(a.inscription.demande)));
+  if (!L.length) { el.innerHTML = ''; return; }
+  const quand = t => { const d = new Date(String(t).replace(' ', 'T')); return isNaN(d) ? esc(String(t).slice(0, 16)) : d.toLocaleString('fr-FR', {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}); };
+  const pour = i => i.pourqui === 'offrir' ? `cadeau${i.dest_prenom ? ' pour ' + esc(i.dest_prenom) : ''}` : i.pourqui === 'reunion' ? 'deux familles' : 'pour soi';
+  const ligne = c => `<tr><td>${quand(c.inscription.demande)}</td><td>${esc(c.inscription.prenom || c.prenom || '')}</td><td><button class="btn-lien" data-insc="${esc(c.email)}">${esc(c.email)}</button></td><td>${pour(c.inscription)}</td><td>${c.inscription_traitee ? 'confirmée' : '<i>lien pas encore cliqué</i>'}</td></tr>`;
+  const tete = '<thead><tr><th>Quand</th><th>Prénom</th><th>Adresse</th><th>Pour qui</th><th>État</th></tr></thead>';
+  const N = 10, conf = L.filter(c => c.inscription_traitee).length;
+  el.innerHTML = `<h2 class="sv-h2">Dernières inscriptions</h2>
+    <p class="vs-tete"><b>${L.length}</b> inscription${L.length > 1 ? 's' : ''} gratuite${L.length > 1 ? 's' : ''} depuis le site, dont <b>${conf}</b> confirmée${conf > 1 ? 's' : ''}.</p>
+    <table class="adm-visites adm-inscrits">${tete}<tbody>${L.slice(0, N).map(ligne).join('')}</tbody></table>
+    ${L.length > N ? `<details class="vs-detail"><summary>Voir les ${L.length - N} plus anciennes</summary><table class="adm-visites adm-inscrits">${tete}<tbody>${L.slice(N).map(ligne).join('')}</tbody></table></details>` : ''}`;
+}
 // 18/11/2026 (conseil de Paul après 500 flyers) : chaque jour, visiteurs uniques de la page d'accueil, adresses récupérées
 // (inscriptions gratuites reçues, comptes.inscription.demande) et taux de transformation = adresses / visiteurs.
 // 19/11/2026 (Laurent : « un graphe serait mieux qu'un tableau ») : barres groupées par jour depuis le début de la mesure, tableau replié dessous.
@@ -922,6 +938,7 @@ async function pageAdmin(onglet) {
       ${blocTravail(travail)}
       <div class="kpis" id="kpis"></div>
       <div class="visites" id="visites"></div>
+      <div class="inscrits" id="inscrits"></div>
       <div class="lectures" id="lectures"></div>
       <div class="outils"><label class="cache-visuel" for="filtre">Rechercher</label><input id="filtre" type="search" placeholder="Nom, adresse, titre…"></div>
       <ul class="adm-clients">${clients.map(ligneClient).join('')}</ul>
@@ -933,6 +950,7 @@ async function pageAdmin(onglet) {
   brancherBarre();
   const kp = $app.querySelector('#kpis'); if (kp) try { dessinerKpis(kp, suivis, arbres); } catch (e) { console.warn(e); }
   const vi = $app.querySelector('#visites'); if (vi) try { dessinerVisites(vi, visites, comptes); } catch (e) { console.warn(e); }
+  const ins = $app.querySelector('#inscrits'); if (ins) try { dessinerInscrits(ins, comptes); } catch (e) { console.warn(e); }
   const le = $app.querySelector('#lectures');
   if (le && S.lectures) S.lectures(new Date(Date.now() - 14 * 864e5), arbres.map(a => a.id)).then(L => {
     const titre = id => (arbres.find(a => a.id === id) || {}).titre || id, quoi = {relire: 'livre', arbre: 'arbre', orienter: 'orientation'};
@@ -952,6 +970,7 @@ async function pageAdmin(onglet) {
   $app.querySelectorAll('[data-suivi]').forEach(b => b.onclick = () => { pageAdmin.client = b.dataset.suivi; pageAdmin('archiviste'); });
   const fl = $app.querySelector('#filtre');
   if (fl) fl.oninput = () => { const q = fl.value.toLowerCase(); $app.querySelectorAll('[data-f]').forEach(li => li.hidden = !li.dataset.f.includes(q)); };
+  $app.querySelectorAll('[data-insc]').forEach(b => b.onclick = () => { if (!fl) return; fl.value = b.dataset.insc; fl.oninput(); fl.scrollIntoView({behavior: 'smooth', block: 'start'}); });
   const fc = $app.querySelector('#fc');
   if (fc) {
     fc.onsubmit = async e => {
