@@ -1260,3 +1260,15 @@ body.feuil-ouvert{overflow:hidden}
 .dossier-actes figure{margin:10px 0}.dossier-actes figure img{max-width:100%;height:auto;border-radius:4px;display:block}
 .dossier-actes .histoire{line-height:1.6}.dossier-actes .texte-acte{white-space:pre-wrap;font-family:inherit;font-size:.95em;line-height:1.5}
 .dossier-actes details summary{cursor:pointer;margin:8px 0}
+
+/* 18/12/2026 : accueil de l'administration */
+.af-groupe{margin:14px 0 6px}.af-liste{list-style:none;padding:0;margin:4px 0}
+.af-item{display:grid;grid-template-columns:28px 1fr auto auto;gap:10px;align-items:center;padding:9px 10px;border-bottom:1px solid var(--line,rgba(42,35,29,.14))}
+.af-item .af-txt{display:flex;flex-direction:column;min-width:0}.af-item .af-txt .petit{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:62ch}
+.af-ic{font-size:18px;text-align:center}.af-bt{display:flex;gap:6px;flex-wrap:wrap}.af-bt .btn{padding:4px 10px;font-size:14px}
+.af-p1 h2{color:#B3261E}.af-p2 h2{color:var(--accent,#9A4A36)}.af-plus summary{cursor:pointer;margin:6px 10px;font-size:15px}
+.etapes-admin{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:10px 0 18px}
+.et-col{background:var(--bg-2,rgba(42,35,29,.05));border-radius:10px;padding:10px}.et-col h3{font-size:15px;margin:0 0 8px}
+.et-chip{display:block;width:100%;text-align:left;border:1px solid var(--line,rgba(42,35,29,.16));background:var(--paper,#fff);border-radius:6px;padding:5px 8px;margin:4px 0;font-size:14px;cursor:pointer}
+.et-chip.gratuit{opacity:.7}
+@media (max-width:700px){.af-item{grid-template-columns:24px 1fr}.af-age,.af-bt{grid-column:2}}
