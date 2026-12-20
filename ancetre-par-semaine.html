@@ -362,6 +362,31 @@ dialog.loupe button{display:inline-block;margin:0;min-height:48px;padding:0 22px
 .mail .en{padding:12px 18px;border-bottom:1px solid rgba(42,35,29,.12);font-size:15px;color:var(--soft,#6B5E50)}.mail .en b{color:inherit}
 .mail .co{padding:18px}.mail img{width:100%;height:auto;border-radius:6px;display:block;margin:12px 0}
 .mail .tr{font-style:italic;color:var(--soft,#6B5E50);border-left:3px solid #9A4A36;padding-left:12px}
+.lect{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}
+.lect div{border-radius:8px;padding:10px 12px;font:15px/1.4 var(--f-ui);background:#fff}
+.lect b{display:block;font-size:12px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:3px}
+.l-qui{border-left:4px solid var(--blue)}.l-qui b{color:var(--blue)}
+.l-quand{border-left:4px solid var(--gold)}.l-quand b{color:#8a6a2a}
+.l-ou{border-left:4px solid var(--green)}.l-ou b{color:var(--green)}
+.l-detail{border-left:4px solid var(--red)}.l-detail b{color:var(--red)}
+.epoque{background:#FFF8E8;border:1px solid #E7D3A6;border-radius:8px;padding:12px 14px;font-size:17px;margin:14px 0}
+.epoque b{font:600 12px var(--f-ui);letter-spacing:.06em;text-transform:uppercase;color:#8a6a2a;display:block;margin-bottom:4px}
+.lignee{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:14px 0 4px;font:14px var(--f-ui)}
+.lignee span{border:1.5px solid var(--line);border-radius:6px;padding:6px 10px;background:#fff;color:var(--ink-soft)}
+.lignee span.cible{border-color:var(--red);background:#F7E6E0;color:var(--ink);font-weight:600}
+.lignee i{color:var(--ink-soft);font-style:normal}
+.puzzle{display:grid;gap:8px;max-width:760px;margin:22px auto 0}
+.puzzle .rang{display:grid;gap:8px}
+.puzzle .rang.g4{grid-template-columns:repeat(8,1fr)}.puzzle .rang.g3{grid-template-columns:repeat(4,1fr)}.puzzle .rang.g2{grid-template-columns:repeat(2,1fr)}.puzzle .rang.g1{grid-template-columns:1fr;max-width:200px;margin:0 auto;width:100%}
+.pz{border:1.5px dashed #B9AD99;border-radius:7px;min-height:58px;padding:6px;font:12.5px/1.25 var(--f-ui);color:#9C9284;display:flex;align-items:center;justify-content:center;text-align:center;background:rgba(255,255,255,.4)}
+.pz.ok{border:1.5px solid var(--green);background:#EAF2EA;color:var(--ink)}
+.pz.neuf{border:2px solid var(--red);background:#F7E6E0;color:var(--ink);font-weight:600}
+.pz.moi{border:1.5px solid var(--ink);background:var(--ink);color:var(--paper)}
+.pz-leg{display:flex;flex-wrap:wrap;gap:16px;justify-content:center;margin-top:14px;font:14px var(--f-ui);color:var(--ink-soft)}
+.pz-leg span::before{content:"";display:inline-block;width:14px;height:14px;border-radius:3px;margin-right:6px;vertical-align:-2px}
+.pz-leg .a::before{border:1.5px solid var(--green);background:#EAF2EA}.pz-leg .b::before{border:2px solid var(--red);background:#F7E6E0}.pz-leg .c::before{border:1.5px dashed #B9AD99}
+.pz-mob{display:none;text-align:center;font:14px var(--f-ui);color:var(--ink-soft);margin:8px 0 0}
+@media(max-width:640px){.puzzle .rang.g4 .pz{font-size:0;min-height:34px;padding:0}.pz{min-height:50px;font-size:11.5px}.pz-mob{display:block}}
 .mail .ex{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:#9A4A36;margin:0 0 6px}
 .etapes{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:20px;margin-top:24px}.etapes div{border-top:2px solid #9A4A36;padding-top:12px}
 .etapes b{display:block;font-size:20px;margin-bottom:6px}
@@ -375,9 +400,9 @@ dialog.loupe button{display:inline-block;margin:0;min-height:48px;padding:0 22px
 <nav class="nav-haut"><a class="espace" href="espace/">Votre espace</a><a class="btn ghost" href="https://buy.stripe.com/6oU8wQcmv05g6Jy0QBgYU03?client_reference_id=ab-page">S'abonner</a></nav></header>
 <div class="hero" id="top"><div class="hero-tete">
 <p class="rub">Un ancêtre par semaine</p>
-<h1>Chaque semaine, <em>un ancêtre retrouvé</em>.</h1></div>
+<h1>Chaque semaine, <em>replongez dans la vie d'un de vos ancêtres</em>.</h1></div>
 <div class="hero-suite">
-<p class="sub">Nous cherchons vos ancêtres dans les registres paroissiaux, l'état civil, les recensements et les registres militaires. Chaque semaine, vous recevez un acte : son image, sa transcription en français d'aujourd'hui, et l'histoire qu'il raconte. Votre arbre généalogique grandit en même temps.</p>
+<p class="sub">Un mariage sous Louis XV, une naissance pendant la Révolution, un soldat de 14 : chaque semaine, nous vous racontons un de vos ancêtres, l'époque où il vivait et l'acte qui le prouve. Pièce après pièce, vous reconstituez le puzzle de votre famille.</p>
 <div class="ctas"><a class="btn" href="https://buy.stripe.com/6oU8wQcmv05g6Jy0QBgYU03?client_reference_id=ab-page">Commencer gratuitement</a><a class="btn ghost" href="#exemple">Voir un exemple</a></div>
 <p class="prix-clair"><b>Le premier mois est offert</b>, puis 4,95 € par mois. Sans engagement : vous arrêtez quand vous voulez, en deux clics.</p>
 <div class="proof"><span>Chaque filiation appuyée sur un acte</span><span>Aucune recherche sur les vivants</span></div>
@@ -391,7 +416,25 @@ dialog.loupe button{display:inline-block;margin:0;min-height:48px;padding:0 22px
 <p>Le 12 mars 1742, près de Besançon, Étienne Ecoffard, de Berthelange, épouse Jeanne-Françoise Garnache, du même village. Le curé lui donne dix-huit ans (il lui manque trois semaines), et dix-sept à la mariée. On est en plein Carême, Pâques tombe treize jours plus tard, et l'acte ne parle d'aucune dispense. Le marié signe « e ecoffard » ; la mariée ne signe pas.</p>
 <img src="img/acte-exemple-mariage-1742.jpg" alt="Acte de mariage d'Étienne Ecoffard et de Jeanne-Françoise Garnache, 1742" loading="lazy">
 <p class="tr">« Etienne Ecoffard de berthelange agé de dix huit ans et jeanne françoise Garnache aussy de berthelange agée de dix sept ans… »</p>
-<p>Votre arbre généalogique compte maintenant 23 ancêtres, sur 6 générations.</p></div></div>
+<div class="lect" aria-label="Ce que dit l'acte">
+<div class="l-qui"><b>Qui</b>Étienne Ecoffard, 18 ans, et Jeanne-Françoise Garnache, 17 ans</div>
+<div class="l-quand"><b>Quand</b>12 mars 1742, en plein Carême</div>
+<div class="l-ou"><b>Où</b>Berthelange, près de Besançon (Doubs)</div>
+<div class="l-detail"><b>Le détail</b>Le marié signe « e ecoffard », la mariée ne sait pas signer</div>
+</div>
+<div class="epoque"><b>À l'époque</b>Louis XV règne depuis 27 ans. La Franche-Comté n'est française que depuis 1678, et l'on se marie entre gens du même village, souvent très jeunes, avec le curé pour seul officier d'état civil.</div>
+<p style="font:600 13px var(--f-ui);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-soft);margin:16px 0 0">Sa place dans votre arbre</p>
+<div class="lignee"><span>Vous</span><i>→</i><span>votre grand-mère</span><i>→</i><span>son arrière-grand-père</span><i>→</i><span>…</span><i>→</i><span class="cible">Étienne, 8e génération</span></div>
+<p>Votre arbre généalogique compte maintenant 23 ancêtres, sur 8 générations.</p></div></div>
+</div></section>
+<section id="puzzle"><div class="wrap">
+<p class="rub">Le puzzle de votre famille</p><h2>Chaque semaine, une pièce trouve sa place.</h2>
+<p class="lede">Au début, votre arbre ressemble à une grille de cases vides : votre grand-père, ses parents, leurs parents. Chaque acte retrouvé remplit une case, et vous voyez tout de suite où se place l'ancêtre de la semaine.</p>
+<div class="puzzle" role="img" aria-label="Exemple d'arbre généalogique en cases, certaines remplies, une remplie cette semaine, d'autres encore vides">
+<div class="rang g4"><div class="pz ok">Jean MARTIN</div><div class="pz ">arrière-grand-mère</div><div class="pz ok">Louis DUBOIS</div><div class="pz neuf">Marie LEROY<br>cette semaine</div><div class="pz ">arrière-grand-père</div><div class="pz ">arrière-grand-mère</div><div class="pz ok">Pierre GIRAUD</div><div class="pz ">arrière-grand-mère</div></div><div class="rang g3"><div class="pz ok">André MARTIN</div><div class="pz ok">Lucie DUBOIS</div><div class="pz ">grand-père</div><div class="pz ok">Jeanne GIRAUD</div></div><div class="rang g2"><div class="pz ok">votre père</div><div class="pz ok">votre mère</div></div><div class="rang g1"><div class="pz moi">Vous</div></div>
+</div>
+<p class="pz-mob">En haut, en rouge : Marie Leroy, votre arrière-grand-mère, retrouvée cette semaine.</p>
+<div class="pz-leg"><span class="a">déjà retrouvé</span><span class="b">l'ancêtre de la semaine</span><span class="c">encore à chercher</span></div>
 </div></section>
 <section><div class="wrap">
 <p class="rub">Comment ça se passe</p><h2>Vous nous dites ce que vous savez. Nous faisons le reste.</h2>
