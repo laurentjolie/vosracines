@@ -96,8 +96,13 @@ async function sourceFirebase() {
     // 28/11/2026 : lectures (qui ouvre quoi, jusqu'où il feuillette) ; jamais pour l'administrateur
     lu: (id, quoi, planche, planches) => { if (U.admin) return Promise.resolve(); const x = {email: U.email, derniere: fb.serverTimestamp(), vue: quoi};
       if (planche == null) x.jours = fb.arrayUnion(new Date().toISOString().slice(0, 10)); else { x.planche = planche; x.planches = planches; x.vues = fb.arrayUnion(planche); }
+      // 22/12/2026 (Laurent : combien de temps un client a lu son livre) : l'heure de chaque ouverture et de chaque double page, par jour ;
+      // le temps de lecture d'un jour = de la première à la dernière heure notée ce jour-là
+      x.temps = {[new Date().toISOString().slice(0, 10)]: {[planche == null ? 'o' + Date.now() % 1e7 : 'p' + planche]: fb.serverTimestamp()}};
       return fb.setDoc(fb.doc(db, 'arbres', id, 'lectures', U.email), x, {merge: true}).catch(e => console.warn('lecture', e)); },
-    lectures: async (depuis, ids) => (await Promise.all(ids.map(async id => (await fb.getDocs(fb.collection(db, 'arbres', id, 'lectures'))).docs.map(d => { const x = d.data(); return {...x, arbre: id, derniere: x.derniere && x.derniere.toDate ? x.derniere.toDate().toISOString() : ''}; }).filter(x => x.derniere >= depuis.toISOString())))).flat(),
+    lectures: async (depuis, ids) => (await Promise.all(ids.map(async id => (await fb.getDocs(fb.collection(db, 'arbres', id, 'lectures'))).docs.map(d => { const x = d.data();
+      const temps = {}; for (const [j, m] of Object.entries(x.temps || {})) temps[j] = Object.values(m || {}).map(t => t && t.toDate ? t.toDate().getTime() : +new Date(t)).filter(Boolean);
+      return {...x, temps, arbre: id, derniere: x.derniere && x.derniere.toDate ? x.derniere.toDate().toISOString() : ''}; }).filter(x => x.derniere >= depuis.toISOString())))).flat(),
     finirPremierJet: (id, version) => fb.setDoc(fb.doc(db, 'arbres', id, 'validation', 'premier_jet_' + version), {par: U.email, quand: fb.serverTimestamp(), version}),
     // 29/11/2026 (Laurent : l'étape « remarques en attente » n'était pas claire) : au bon à tirer, « J'ai fini : corrigez le livre »
     // (validation/fin_V2) ; HQ lance alors la correction sans attendre le calme.
@@ -1103,10 +1108,14 @@ async function pageAdmin(onglet) {
         <div class="rangee"><button class="btn btn-1" type="submit">Enregistrer</button><label><input type="checkbox" id="fc-lien"> envoyer aussi un lien d’accès</label><span class="note-ok" id="fc-ok" role="status"></span></div></form>`}</section></div></main>`;
   brancherBarre();
   const le = $app.querySelector('#lectures');
+  // 22/12/2026 : temps de lecture = pour chaque jour, de la première à la dernière heure notée (mesure en place depuis le 22/12)
+  const tempsLecture = T => { const j = Object.entries(T || {}).filter(([, v]) => v.length > 1).map(([, v]) => Math.max(...v) - Math.min(...v));
+    if (!j.length) return '<span class="petit">pas encore mesuré</span>'; const mn = Math.max(1, Math.round(j.reduce((a, b) => a + b, 0) / 6e4));
+    return `${mn < 60 ? mn + ' min' : Math.floor(mn / 60) + ' h ' + String(mn % 60).padStart(2, '0')}${j.length > 1 ? ` <span class="petit">en ${j.length} jours</span>` : ''}`; };
   if (le && S.lectures) S.lectures(new Date(Date.now() - 14 * 864e5), arbres.map(a => a.id)).then(L => {
     const titre = id => (arbres.find(a => a.id === id) || {}).titre || id, quoi = {relire: 'livre', arbre: 'arbre', orienter: 'orientation'};
     L.sort((a, b) => b.derniere.localeCompare(a.derniere));
-    le.innerHTML = `<h2 class="sv-h2">Lectures des 14 derniers jours</h2>` + (L.length ? `<table class="adm-visites"><thead><tr><th>Qui</th><th>Livre</th><th>Dernière fois</th><th>Jours d’ouverture</th><th>Doubles pages vues</th></tr></thead><tbody>${L.map(x => `<tr><td>${esc(x.email)}</td><td>${esc(titre(x.arbre))}</td><td>${esc(new Date(x.derniere).toLocaleString('fr-FR', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}))} (${esc(quoi[x.vue] || x.vue || '')})</td><td>${(x.jours || []).length}</td><td>${x.planches ? `${(x.vues || []).length} sur ${x.planches}` : '·'}</td></tr>`).join('')}</tbody></table>` : '<p class="petit">Aucune lecture notée pour l’instant (mesure en place depuis le 28/11).</p>');
+    le.innerHTML = `<h2 class="sv-h2">Lectures des 14 derniers jours</h2>` + (L.length ? `<table class="adm-visites"><thead><tr><th>Qui</th><th>Livre</th><th>Dernière fois</th><th>Jours d’ouverture</th><th>Doubles pages vues</th><th>Temps de lecture</th></tr></thead><tbody>${L.map(x => `<tr><td>${esc(x.email)}</td><td>${esc(titre(x.arbre))}</td><td>${esc(new Date(x.derniere).toLocaleString('fr-FR', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}))} (${esc(quoi[x.vue] || x.vue || '')})</td><td>${(x.jours || []).length}</td><td>${x.planches ? `${(x.vues || []).length} sur ${x.planches}` : '·'}</td><td>${tempsLecture(x.temps)}</td></tr>`).join('')}</tbody></table>` : '<p class="petit">Aucune lecture notée pour l’instant (mesure en place depuis le 28/11).</p>');
   }).catch(e => { console.warn(e); le.innerHTML = ''; });
   $app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => pageAdmin(b.dataset.t));
   // un seul menu « ⋯ » ouvert à la fois ; il se referme après une action ou un clic ailleurs
