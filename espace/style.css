@@ -1272,3 +1272,32 @@ body.feuil-ouvert{overflow:hidden}
 .et-chip{display:block;width:100%;text-align:left;border:1px solid var(--line,rgba(42,35,29,.16));background:var(--paper,#fff);border-radius:6px;padding:5px 8px;margin:4px 0;font-size:14px;cursor:pointer}
 .et-chip.gratuit{opacity:.7}
 @media (max-width:700px){.af-item{grid-template-columns:24px 1fr}.af-age,.af-bt{grid-column:2}}
+
+/* 22/12/2026 : accueil de l'admin, deuxième version (période, paiements) et onglets lisibles en portrait */
+.ac-tete{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin:0 0 12px}
+.ac-tete h1{margin:0}
+.choix-periode{display:inline-flex;background:var(--bg-2);border-radius:12px;padding:4px;gap:2px}
+.choix-periode button{border:0;background:none;min-height:44px;padding:0 12px;border-radius:9px;font:600 15px var(--f-ui);color:var(--ink-soft);cursor:pointer}
+.choix-periode button[aria-pressed=true]{background:var(--paper);color:var(--accent);box-shadow:0 1px 3px rgba(46,33,23,.18)}
+.paiements,.inscrits{margin:0 0 18px}
+.accueil-admin>h2.sv-h2{margin-top:28px}
+.pai-liste{list-style:none;margin:0;padding:0;display:grid;gap:8px;max-width:760px}
+.pai{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.pai-l1{display:flex;gap:4px 10px;align-items:baseline;flex-wrap:wrap}
+.pai-m{font-family:var(--f-display);font-size:20px;color:var(--ink);font-variant-numeric:tabular-nums}
+.pai-l2{margin-top:2px}
+.pai-l2 .btn-lien{font-size:inherit;padding:0;min-height:0;font-weight:600}
+.adm-inscrits .btn-lien{min-height:0}
+@media (max-width:959px){
+  .admin .rail{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;overflow:visible;padding:4px;margin:0 0 16px}
+  .admin .rail button{text-align:center;padding:10px 4px;font-size:15px;min-height:44px}
+}
+@media (max-width:560px){
+  .admin .rail{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .choix-periode{width:100%}.choix-periode button{flex:1;padding:0 6px}
+  table.adm-inscrits thead{display:none}
+  table.adm-inscrits,table.adm-inscrits tbody,table.adm-inscrits tr{display:block;width:auto}
+  table.adm-inscrits tr{border-bottom:1px solid var(--line);padding:6px 0}
+  table.adm-inscrits td{display:inline;border:0;padding:0}
+  table.adm-inscrits td+td:before{content:" · ";color:var(--ink-soft)}
+}

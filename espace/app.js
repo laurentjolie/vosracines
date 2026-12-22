@@ -156,6 +156,8 @@ async function sourceFirebase() {
     travail: async () => { const d = await fb.getDoc(fb.doc(db, 'suivi', '_travail')); return d.exists() ? {...JSON.parse(d.data().d), maj: d.data().maj || ''} : null; },
     // 07/12/2026 (Laurent : voir les livres imprimés et leur livraison) : commandes Lulu relues par HQ (impressions.py)
     impressions: async () => { const d = await fb.getDoc(fb.doc(db, 'suivi', '_impression')); return d.exists() ? {...JSON.parse(d.data().d), maj: d.data().maj || ''} : null; },
+    // 22/12/2026 (Laurent : les derniers paiements en clair à l'accueil) : sessions Stripe payées, relues par HQ (paiements.py)
+    paiements: async () => { const d = await fb.getDoc(fb.doc(db, 'suivi', '_paiements')); return d.exists() ? {...JSON.parse(d.data().d), maj: d.data().maj || ''} : null; },
     // 29/11/2026 (Laurent : « une file d'attente des tickets… pour ne rien oublier ») : la file des chantiers, tenue sur HQ
     chantiers: async () => { const d = await fb.getDoc(fb.doc(db, 'suivi', '_chantiers')); return d.exists() ? {...JSON.parse(d.data().d), maj: d.data().maj || ''} : null; },
     demanderChantier: texte => fb.addDoc(fb.collection(db, 'chantiers_demandes'), {texte, par: U.email, quand: fb.serverTimestamp()}),
@@ -207,7 +209,7 @@ async function sourceDev() {   // données locales pour essayer l'interface sans
     meta: async id => idx.arbres.find(a => a.id === id),
     tousArbres: async () => idx.arbres,
     arbre: async (id, v) => ({...(await (await fetch(`dev/arbres/${id}.${v}.json`)).json()), racine: '@1'}),
-    comptes: async () => Object.entries(comptes).map(([email, c]) => ({email, ...c})),
+    comptes: async () => { try { const r = await fetch('dev/comptes.json'); if (r.ok) return await r.json(); } catch (e) {} return Object.entries(comptes).map(([email, c]) => ({email, ...c})); },
     majCompte: async (email, arbres) => { comptes[email] = {arbres}; },
     envoyerLienA: async () => {},
     image: async (id, nom) => `dev/arbres/images/${id}/${nom}`,
@@ -236,7 +238,9 @@ async function sourceDev() {   // données locales pour essayer l'interface sans
     mesDepots: async () => [...devDepots],
     deposer: async (id, m, parts) => { const x = {...m, id: 'd' + Date.now(), auteur: user.email, complet: true}; devDepots.push(x); devGarder(); return x.id; },
     supprimerDepot: async (id, did) => { devDepots = devDepots.filter(x => x.id !== did); devGarder(); },
-    suivis: async () => { try { return await (await fetch('dev/suivi.json')).json(); } catch (e) { return []; } },
+    suivis: async () => { try { window.__ventes = await (await fetch('dev/ventes.json')).json(); } catch (e) { window.__ventes = []; } try { return await (await fetch('dev/suivi.json')).json(); } catch (e) { return []; } },
+    paiements: async () => { try { return await (await fetch('dev/paiements.json')).json(); } catch (e) { return null; } },
+    visites: async () => { try { return await (await fetch('dev/visites.json')).json(); } catch (e) { return []; } },
     travail: async () => { try { return await (await fetch('dev/travail.json')).json(); } catch (e) { return null; } },
     afaire: async () => { try { return await (await fetch('dev/afaire.json')).json(); } catch (e) { return null; } },
     chantiers: async () => { try { return await (await fetch('dev/chantiers.json')).json(); } catch (e) { return null; } },
@@ -409,7 +413,17 @@ function marquer(etat) {
   if (cleCourante === null) history.replaceState(etat, ''); else history.pushState(etat, '');
   cleCourante = k;
 }
+let ignorerPop = 0;
+function fermerMenu() {
+  document.querySelectorAll('.menu-compte ul:not([hidden])').forEach(u => { u.hidden = true; const bt = u.parentElement.querySelector('button'); if (bt) bt.setAttribute('aria-expanded', 'false'); });
+  if (!(history.state && history.state.menu)) return Promise.resolve();
+  return new Promise(ok => { ignorerPop = ok; history.back(); setTimeout(() => { if (ignorerPop === ok) { ignorerPop = 0; ok(); } }, 500); });
+}
+document.addEventListener('click', e => { if (!e.target.closest('.menu-compte') && document.querySelector('.menu-compte ul:not([hidden])')) fermerMenu(); });
 addEventListener('popstate', async e => {
+  if (ignorerPop) { const ok = ignorerPop; ignorerPop = 0; ok(); return; }
+  const mo = document.querySelector('.menu-compte ul:not([hidden])');
+  if (mo) { mo.hidden = true; const bt = mo.parentElement.querySelector('button'); if (bt) bt.setAttribute('aria-expanded', 'false'); return; }
   const st = e.state || {};
   if (cleEtat(st) === cleCourante) { const f = document.querySelector('.fiche:not([hidden]) .fermer'); if (f && !st.fiche) f.click(); return; }
   if (!st.p || !U || restauration) return;
@@ -441,13 +455,14 @@ function barre(titre = '', selecteur = '', bascule = '') {
   return `<header class="barre">${LOGO}<div class="titre-livre">${esc(titre)}</div>${selecteur}${bascule}
     <div class="menu-compte"><button aria-expanded="false" aria-haspopup="true">${prenom ? 'Bonjour ' + esc(prenom) : 'Mon compte'} ▾</button>
     <ul hidden>
-      <li><button data-m="livres">${U.admin ? 'Tous les arbres' : 'Vos livres'}</button></li>
-${U.admin ? `<li><button data-m="notif">${'Notification' in window && Notification.permission === 'granted' ? 'Notifications : actives' : 'Activer les notifications'}</button></li>` : ''}
-      <li><a href="mailto:${CONTACT}">Nous écrire</a></li>
+${U.admin ? `<li><button data-m="admin">Administration</button></li>
+      <li><button data-m="moi">Mon espace client</button></li>
+      <li><button data-m="notif">${'Notification' in window && Notification.permission === 'granted' ? 'Notifications : actives' : 'Activer les notifications'}</button></li>` : `<li><button data-m="livres">Vos livres</button></li>
+      <li><a href="mailto:${CONTACT}">Nous écrire</a></li>`}
       <li><button data-m="sortir">Se déconnecter de cet appareil</button></li>
       <li class="info">Connecté avec ${esc(U.email)}</li>
     </ul></div></header>
-    ${vuComme ? `<div class="bandeau-admin"><span>Vous voyez l’espace de <b>${esc(vuComme)}</b>.</span> <button class="btn-lien" data-m="revenir">Revenir à l’administration</button></div>` : ''}`;
+    ${vuComme ? `<div class="bandeau-admin"><span>${vuComme === U.email ? 'Vous voyez votre espace comme le voit un client.' : `Vous voyez l’espace de <b>${esc(vuComme)}</b>.`}</span> <button class="btn-lien" data-m="revenir">Revenir à l’administration</button></div>` : ''}`;
 }
 // 02/12/2026 (audit UX) : un bandeau fixe sous la barre (« Vous voyez l'espace de… », lien de partage) poussait par-dessus la
 // recherche et les boutons de l'arbre généalogique ; sa hauteur réelle (une ou deux lignes) décale maintenant ces outils.
@@ -463,15 +478,19 @@ function brancherBarre() {
   $app.querySelectorAll('.barre .logo').forEach(l => l.onclick = e => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); arbreActif = null; accueil(); });
   const m = $app.querySelector('.menu-compte'); if (!m) return;
   const b = m.querySelector('button'), ul = m.querySelector('ul');
-  b.onclick = () => { const o = !ul.hidden; ul.hidden = o; b.setAttribute('aria-expanded', String(!o)); };
+  // 22/12/2026 (Laurent : « quand j'ouvre le menu et que je clique sur précédent, je voudrais que ça me ramène à l'interface et pas
+  // que ça me fasse quitter l'application ») : ouvrir le menu ajoute une étape à l'historique, « précédent » le referme.
+  b.onclick = () => { if (ul.hidden) { ul.hidden = false; b.setAttribute('aria-expanded', 'true'); history.pushState({...(history.state || {}), menu: 1}, ''); } else fermerMenu(); };
   $app.querySelectorAll('[data-m]').forEach(x => x.onclick = async () => {
     const a = x.dataset.m;
+    if (a === 'notif') return activerNotifications(x);   // 18/11/2026 (Laurent : dans le menu, plus discret)
+    await fermerMenu();
     if (a === 'sortir') { await S.sortir(); ecrire('vr-email', null); ecranConnexion(); }
     if (a === 'livres') { arbreActif = null; accueil(); }
-    if (a === 'notif') activerNotifications(x);   // 18/11/2026 (Laurent : dans le menu, plus discret)
-    if (a === 'revenir') { vuComme = null; arbreActif = null; accueil(); }
+    if (a === 'revenir' || a === 'admin') { vuComme = null; arbreActif = null; accueil(); }
+    // 22/12/2026 (Laurent : « voir mon compte comme si j'étais un utilisateur particulier ») : son propre espace, vu comme un client
+    if (a === 'moi') { vuComme = U.email; arbreActif = null; accueil(); }
   });
-  document.addEventListener('click', e => { if (!m.contains(e.target)) { ul.hidden = true; b.setAttribute('aria-expanded', 'false'); } }, {once: true});
   const sel = $app.querySelector('#choix-arbre');
   if (sel) sel.onchange = () => ouvrirArbre(sel.value, sel.selectedOptions[0].dataset.v);
 }
@@ -715,47 +734,59 @@ function dessinerInscrits(el, comptes) {
     <table class="adm-visites adm-inscrits">${tete}<tbody>${L.slice(0, N).map(ligne).join('')}</tbody></table>
     ${L.length > N ? `<details class="vs-detail"><summary>Voir les ${L.length - N} plus anciennes</summary><table class="adm-visites adm-inscrits">${tete}<tbody>${L.slice(N).map(ligne).join('')}</tbody></table></details>` : ''}`;
 }
-// 18/11/2026 (conseil de Paul après 500 flyers) : chaque jour, visiteurs uniques de la page d'accueil, adresses récupérées
-// (inscriptions gratuites reçues, comptes.inscription.demande) et taux de transformation = adresses / visiteurs.
-// 19/11/2026 (Laurent : « un graphe serait mieux qu'un tableau ») : barres groupées par jour depuis le début de la mesure, tableau replié dessous.
+// 18/11/2026 (conseil de Paul après 500 flyers) : visiteurs uniques de la page d'accueil et adresses reçues, jour par jour.
+// 22/12/2026 (Laurent : « le nombre de personnes qui sont venues sur le site, le trafic et combien de personnes ont créé un compte,
+// en fonction du temps ») : sur la période choisie à l'accueil ; au-delà de 45 jours, une barre par semaine.
+const DEBUT_MESURE = '2026-11-18';
+const PERIODES = [['7', '7 jours'], ['30', '30 jours'], ['tout', 'Depuis le début']];
+let periode = PERIODES.some(p => p[0] === lire('vr-periode')) ? lire('vr-periode') : '30';
+const jourParis = d => new Intl.DateTimeFormat('fr-CA', {timeZone: 'Europe/Paris'}).format(d);   // AAAA-MM-JJ
+const debutDe = p => p === 'tout' ? null : jourParis(new Date(Date.now() - (+p - 1) * 864e5));   // premier jour de la période, aujourd'hui compris
+const libPeriode = p => p === 'tout' ? 'depuis le début' : `sur ${p} jours`;
 function dessinerVisites(el, visites, comptes) {
-  const jp = d => new Intl.DateTimeFormat('fr-CA', {timeZone: 'Europe/Paris'}).format(d);
-  const DEBUT = '2026-11-18', V = {}, A = {}, F = {}, src = {};
+  const d0 = debutDe(periode), DEB = d0 && d0 > DEBUT_MESURE ? d0 : DEBUT_MESURE, V = {}, A = {}, F = {}, src = {};
   const nomSrc = x => ({direct: 'accès direct', 'com.google.android.googlequicksearchbox': 'Google (appli)', 'com.google.android.gm': 'Gmail'}[x]
     || (/(^|\.)google\./.test(x) ? 'Google' : /facebook/.test(x) ? 'Facebook' : /instagram/.test(x) ? 'Instagram' : /flyer|bal|qr|papier/.test(x) ? 'flyer' : x));
-  for (const v of visites) { const j = String(v.id).slice(0, 10); V[j] = (V[j] || 0) + 1; if (/flyer|bal|qr|papier/.test(v.src)) F[j] = (F[j] || 0) + 1; const k = nomSrc(v.src || 'direct'); src[k] = (src[k] || 0) + 1; }
-  for (const c of comptes) { const d = c.inscription && c.inscription.demande; if (d) { const j = String(d).slice(0, 10); A[j] = (A[j] || 0) + 1; } }
-  const jours = []; for (let t = Date.now(); jours.length < 30; t -= 864e5) { const j = jp(new Date(t)); if (j < DEBUT) break; jours.unshift(j); }
-  const tot = k => jours.reduce((n, j) => n + (k[j] || 0), 0), TV = tot(V), TA = tot(A);
-  const pct = (a, v) => v ? (100 * a / v).toLocaleString('fr-FR', {maximumFractionDigits: 1}) + '\u00a0%' : '';
+  for (const v of visites) { const j = String(v.id).slice(0, 10); if (j < DEB) continue; V[j] = (V[j] || 0) + 1; if (/flyer|bal|qr|papier/.test(v.src)) F[j] = (F[j] || 0) + 1; const k = nomSrc(v.src || 'direct'); src[k] = (src[k] || 0) + 1; }
+  for (const c of comptes) { const d = c.inscription && c.inscription.demande; if (d) { const j = String(d).slice(0, 10); if (j >= DEB) A[j] = (A[j] || 0) + 1; } }
+  const jours = []; for (let t = Date.now(); jours.length < 800; t -= 864e5) { const j = jourParis(new Date(t)); if (j < DEB) break; jours.unshift(j); }
   const lib = (j, long) => new Date(j + 'T12:00:00').toLocaleDateString('fr-FR', long ? {weekday: 'short', day: 'numeric', month: 'short'} : {day: 'numeric', month: 'numeric'});
+  // une case par jour, ou par semaine (du lundi au dimanche) au-delà de 45 jours
+  let cases;
+  if (jours.length <= 45) cases = jours.map(j => ({j: [j], court: lib(j), long: lib(j, 1)}));
+  else { cases = []; for (const j of jours) { const d = new Date(j + 'T12:00:00'); if (!cases.length || d.getDay() === 1) cases.push({j: []}); cases[cases.length - 1].j.push(j); }
+    cases.forEach(c => { c.court = lib(c.j[0]); c.long = 'semaine du ' + lib(c.j[0], 1); }); }
+  const somme = (k, c) => c.j.reduce((n, j) => n + (k[j] || 0), 0);
+  cases.forEach(c => { c.v = somme(V, c); c.a = somme(A, c); c.f = somme(F, c); });
+  const TV = cases.reduce((n, c) => n + c.v, 0), TA = cases.reduce((n, c) => n + c.a, 0);
+  const pct = (a, v) => v ? (100 * a / v).toLocaleString('fr-FR', {maximumFractionDigits: 1}) + '\u00a0%' : '';
   const sources = Object.entries(src).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([s, n]) => `${esc(s)} ${n}`).join(' · ');
-  // graphe : une seule échelle (des personnes), visiteurs en ocre, adresses en brique, valeur écrite au-dessus de chaque barre
-  const W = Math.round(Math.max(320, Math.min(640, el.clientWidth || 640))), H = 210, G = 30, B = 26, HAUT = 18, n = jours.length, pw = W - G - 6, slot = pw / n;
-  const bw = Math.max(6, Math.min(22, slot * 0.32)), max = Math.max(4, ...jours.map(j => V[j] || 0));
+  const W = Math.round(Math.max(320, Math.min(640, el.clientWidth || 640))), H = 210, G = 30, B = 26, HAUT = 18, n = cases.length, pw = W - G - 6, slot = pw / n;
+  const bw = Math.max(3, Math.min(22, slot * 0.36)), max = Math.max(4, ...cases.map(c => c.v), ...cases.map(c => c.a));
   const pas = max <= 5 ? 1 : max <= 12 ? 2 : max <= 30 ? 5 : max <= 60 ? 10 : 25, haut = Math.ceil(max / pas) * pas;
   const Y = v => H - B - v / haut * (H - B - HAUT);
+  const ecrireVal = n <= 16;   // valeurs au-dessus des barres seulement quand elles ont la place
   const barre = (x, v, cl) => { if (!v) return ''; const y = Y(v), h = H - B - y, r = Math.min(4, bw / 2, h);
     return `<path class="${cl}" d="M${x.toFixed(1)} ${H - B} V${(y + r).toFixed(1)} Q${x.toFixed(1)} ${y.toFixed(1)} ${(x + r).toFixed(1)} ${y.toFixed(1)} H${(x + bw - r).toFixed(1)} Q${(x + bw).toFixed(1)} ${y.toFixed(1)} ${(x + bw).toFixed(1)} ${(y + r).toFixed(1)} V${H - B}Z"/>`
-      + `<text class="vs-val" x="${(x + bw / 2).toFixed(1)}" y="${(y - 5).toFixed(1)}">${v}</text>`; };
+      + (ecrireVal ? `<text class="vs-val" x="${(x + bw / 2).toFixed(1)}" y="${(y - 5).toFixed(1)}">${v}</text>` : ''); };
   let grille = ''; for (let v = pas; v <= haut; v += pas) grille += `<line class="vs-grille" x1="${G}" x2="${W - 6}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/><text class="vs-axe" x="${G - 6}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end">${v}</text>`;
-  const tous = n <= 10 ? 1 : Math.ceil(n / 8);
-  const groupes = jours.map((j, k) => { const x0 = G + k * slot + slot / 2 - bw - 1;
-    return `<g class="vs-jour" data-k="${k}"><rect class="vs-cible" x="${(G + k * slot).toFixed(1)}" y="0" width="${slot.toFixed(1)}" height="${H}"/>${barre(x0, V[j] || 0, 'vs-v')}${barre(x0 + bw + 2, A[j] || 0, 'vs-a')}`
-      + ((n - 1 - k) % tous ? '' : `<text class="vs-axe" x="${(G + k * slot + slot / 2).toFixed(1)}" y="${H - 8}" text-anchor="middle">${esc(lib(j))}</text>`) + '</g>'; }).join('');
-  el.innerHTML = `<h2 class="sv-h2">Visites du site</h2>
-    <p class="vs-tete"><b>${TV}</b> visiteur${TV > 1 ? 's' : ''} et <b>${TA}</b> adresse${TA > 1 ? 's' : ''} reçue${TA > 1 ? 's' : ''} depuis le 18/11${TV ? ` : taux de transformation <b>${pct(TA, TV)}</b>` : ''}</p>
-    <p class="vs-legende"><span><i class="vs-v"></i>Visiteurs uniques (page d'accueil)</span><span><i class="vs-a"></i>Adresses reçues (inscription gratuite)</span></p>
-    <div class="vs-graphe"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Visiteurs et adresses par jour depuis le 18 novembre">${grille}<line class="vs-base" x1="${G}" x2="${W - 6}" y1="${H - B}" y2="${H - B}"/>${groupes}</svg><div class="vs-bulle" hidden></div></div>
-    ${sources ? `<p class="petit">Sources des visites : ${sources}.</p>` : ''}
-    <details class="vs-detail"><summary>Voir le tableau</summary><table class="adm-visites"><thead><tr><th>Jour</th><th>Visiteurs</th><th>dont flyer</th><th>Adresses</th><th>Taux</th></tr></thead><tbody>
-    ${jours.slice().reverse().map(j => `<tr><td>${esc(lib(j, 1))}</td><td>${V[j] || 0}</td><td>${F[j] || 0}</td><td>${A[j] || 0}</td><td>${pct(A[j] || 0, V[j] || 0)}</td></tr>`).join('')}
+  const tous = n <= 10 ? 1 : Math.ceil(n / 7);
+  const groupes = cases.map((c, k) => { const x0 = G + k * slot + slot / 2 - bw - 1;
+    return `<g class="vs-jour" data-k="${k}"><rect class="vs-cible" x="${(G + k * slot).toFixed(1)}" y="0" width="${slot.toFixed(1)}" height="${H}"/>${barre(x0, c.v, 'vs-v')}${barre(x0 + bw + 2, c.a, 'vs-a')}`
+      + ((n - 1 - k) % tous ? '' : `<text class="vs-axe" x="${(G + k * slot + slot / 2).toFixed(1)}" y="${H - 8}" text-anchor="middle">${esc(c.court)}</text>`) + '</g>'; }).join('');
+  el.innerHTML = `<h2 class="sv-h2">Visites du site et comptes créés</h2>
+    <p class="vs-tete"><b>${TV}</b> visiteur${TV > 1 ? 's' : ''} et <b>${TA}</b> compte${TA > 1 ? 's' : ''} créé${TA > 1 ? 's' : ''} ${d0 && d0 >= DEBUT_MESURE ? libPeriode(periode) : 'depuis le 18/11 (début de la mesure)'}${TV ? ` : taux de transformation <b>${pct(TA, TV)}</b>` : ''}</p>
+    <p class="vs-legende"><span><i class="vs-v"></i>Visiteurs du site (page d’accueil)</span><span><i class="vs-a"></i>Comptes créés (inscription gratuite)</span></p>
+    <div class="vs-graphe"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Visiteurs et comptes créés ${esc(libPeriode(periode))}">${grille}<line class="vs-base" x1="${G}" x2="${W - 6}" y1="${H - B}" y2="${H - B}"/>${groupes}</svg><div class="vs-bulle" hidden></div></div>
+    ${sources ? `<p class="petit">D’où viennent les visiteurs : ${sources}.</p>` : ''}
+    <details class="vs-detail"><summary>Voir le tableau</summary><table class="adm-visites"><thead><tr><th>${jours.length > 45 ? 'Semaine' : 'Jour'}</th><th>Visiteurs</th><th>dont flyer</th><th>Comptes</th><th>Taux</th></tr></thead><tbody>
+    ${cases.slice().reverse().map(c => `<tr><td>${esc(c.long)}</td><td>${c.v}</td><td>${c.f}</td><td>${c.a}</td><td>${pct(c.a, c.v)}</td></tr>`).join('')}
     </tbody></table></details>`;
   const g = el.querySelector('.vs-graphe'), bulle = g.querySelector('.vs-bulle'), svg = g.querySelector('svg');
   g.querySelectorAll('.vs-jour').forEach(gr => {
-    const k = +gr.dataset.k, j = jours[k];
+    const k = +gr.dataset.k, c = cases[k];
     const montrer = () => { g.querySelectorAll('.vs-jour').forEach(x => x.classList.toggle('actif', x === gr));
-      bulle.innerHTML = `<b>${esc(lib(j, 1))}</b><br>${V[j] || 0} visiteur${(V[j] || 0) > 1 ? 's' : ''}${F[j] ? `, dont ${F[j]} flyer` : ''}<br>${A[j] || 0} adresse${(A[j] || 0) > 1 ? 's' : ''}${V[j] ? ` · taux ${pct(A[j] || 0, V[j])}` : ''}`;
+      bulle.innerHTML = `<b>${esc(c.long)}</b><br>${c.v} visiteur${c.v > 1 ? 's' : ''}${c.f ? `, dont ${c.f} flyer` : ''}<br>${c.a} compte${c.a > 1 ? 's' : ''} créé${c.a > 1 ? 's' : ''}${c.v ? ` · taux ${pct(c.a, c.v)}` : ''}`;
       bulle.hidden = false; const r = svg.getBoundingClientRect(), cx = (G + (k + .5) * slot) / W * r.width;
       bulle.style.left = Math.max(0, Math.min(r.width - bulle.offsetWidth, cx - bulle.offsetWidth / 2)) + 'px'; };
     gr.addEventListener('pointerenter', montrer); gr.addEventListener('pointerdown', montrer);
@@ -765,6 +796,8 @@ function dessinerVisites(el, visites, comptes) {
 // 16/11/2026 (Laurent) : en haut de l'admin, les indicateurs dans le temps (cumul jour par jour).
 // Inscriptions = commandes reçues (codes promo compris) ; clients = commandes payées avec un montant ; livres finis = bons à tirer validés ;
 // chiffre d'affaires = montants payés (Stripe, en centimes dans commande.json). Une petite courbe par indicateur, pas d'axe double.
+// 22/12/2026 (Laurent : « sélectionner une temporalité, une semaine, trente jours, depuis le début, et que les graphes soient faits en
+// fonction ») : sur 7 ou 30 jours, le grand chiffre est ce qui s'est passé pendant la période et la courbe part de zéro ; le total reste dessous.
 function dessinerKpis(el, suivis, arbres) {
   const jour = d => { const t = typeof d === 'number' ? (d < 1e12 ? d * 1000 : d) : Date.parse(d); return isNaN(t) ? null : new Date(new Date(t).toDateString()).getTime(); };
   const paye = x => x.paiement === 'paid' && (+x.montant || 0) > 0;
@@ -779,18 +812,24 @@ function dessinerKpis(el, suivis, arbres) {
     ['Chiffre d’affaires', [...suivis.filter(paye).map(x => [jour(x.cree), (+x.montant || 0) / 100]), ...ventes.map(x => [jour(x.quand), +x.montant || 0])], v => v.toLocaleString('fr-FR', {maximumFractionDigits: 0}) + ' €'],
   ].map(([t, ev, f]) => [t, ev.filter(e => e[0] !== null), f]);
   const tous = series.flatMap(s => s[1].map(e => e[0])); if (!tous.length) { el.hidden = true; return; }
-  const J = 864e5, fin = jour(Date.now()), debut = Math.min(...tous) - J, n = Math.round((fin - debut) / J) + 1;
+  const J = 864e5, fin = jour(Date.now()), d0 = debutDe(periode);
+  const debut = d0 ? jour(d0 + 'T12:00:00') : Math.min(...tous) - J, n = Math.round((fin - debut) / J) + 1;
   const W = 300, H = 64, X = i => i / Math.max(1, n - 1) * W;
   const date = i => new Date(debut + i * J + J / 2).toLocaleDateString('fr-FR', {day: 'numeric', month: 'short'});
+  el._cum = [];
   el.innerHTML = series.map(([t, ev, f], k) => {
-    const pas = new Array(n).fill(0); ev.forEach(e => { const i = Math.round((e[0] - debut) / J); if (i >= 0 && i < n) pas[i] += e[1]; });   // arrondi : les changements d'heure font des jours de 23 ou 25 h
+    let avant = 0; const pas = new Array(n).fill(0);
+    ev.forEach(e => { const i = Math.round((e[0] - debut) / J); if (i < 0) avant += e[1]; else if (i < n) pas[i] += e[1]; });   // arrondi : les changements d'heure font des jours de 23 ou 25 h
     const cum = []; let c = 0; for (let i = 0; i < n; i++) { c += pas[i]; cum.push(c); }
+    const periodeVal = cum[n - 1], total = avant + periodeVal;
     const max = Math.max(1, ...cum), Y = v => H - 3 - v / max * (H - 8);
     let d = `M0 ${Y(cum[0]).toFixed(1)}`; cum.forEach((v, i) => { if (i) d += ` H${X(i).toFixed(1)} V${Y(v).toFixed(1)}`; });
     const sem = cum[n - 1] - cum[Math.max(0, n - 8)];
-    el._cum = el._cum || []; el._cum[k] = cum;
-    return `<figure class="kpi" data-k="${k}"><figcaption>${esc(t)}</figcaption><b>${esc(f(cum[n - 1]))}</b><span class="petit">${sem ? '+' + esc(f(sem)) + ' en 7 jours' : 'rien en 7 jours'}</span>
-      <div class="kpi-g"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(t)} : ${esc(f(cum[n - 1]))} au ${esc(date(n - 1))}">
+    el._cum[k] = cum;
+    const grand = d0 ? (periodeVal ? '+' + f(periodeVal) : '0') : f(total);
+    const sous = d0 ? `${f(total)} au total` : (sem ? '+' + f(sem) + ' en 7 jours' : 'rien en 7 jours');
+    return `<figure class="kpi" data-k="${k}"><figcaption>${esc(t)}</figcaption><b>${esc(grand)}</b><span class="petit">${esc(sous)}</span>
+      <div class="kpi-g"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(t)} ${esc(libPeriode(periode))} : ${esc(grand)}">
         <path d="${d} V${H} H0Z" class="kpi-aire"/><path d="${d}" class="kpi-ligne"/><line class="kpi-curseur" x1="0" x2="0" y1="0" y2="${H}" hidden/></svg>
         <div class="kpi-bulle" hidden></div></div><div class="kpi-axe petit"><span>${esc(date(0))}</span><span>aujourd’hui</span></div></figure>`;
   }).join('');
@@ -798,10 +837,36 @@ function dessinerKpis(el, suivis, arbres) {
     const k = +fg.dataset.k, g = fg.querySelector('.kpi-g'), svg = g.querySelector('svg'), cur = svg.querySelector('.kpi-curseur'), bulle = g.querySelector('.kpi-bulle'), f = series[k][2];
     const montrer = e => { const r = svg.getBoundingClientRect(), i = Math.max(0, Math.min(n - 1, Math.round((e.clientX - r.left) / r.width * (n - 1))));
       cur.setAttribute('x1', X(i)); cur.setAttribute('x2', X(i)); cur.hidden = false; bulle.hidden = false;
-      bulle.textContent = `${date(i)} : ${f(el._cum[k][i])}`; const px = i / Math.max(1, n - 1) * r.width; bulle.style.left = Math.max(0, Math.min(r.width - bulle.offsetWidth, px - bulle.offsetWidth / 2)) + 'px'; };
+      bulle.textContent = `${date(i)} : ${d0 ? '+' : ''}${f(el._cum[k][i])}`; const px = i / Math.max(1, n - 1) * r.width; bulle.style.left = Math.max(0, Math.min(r.width - bulle.offsetWidth, px - bulle.offsetWidth / 2)) + 'px'; };
     g.addEventListener('pointermove', montrer); g.addEventListener('pointerdown', montrer);
     g.addEventListener('pointerleave', () => { cur.hidden = true; bulle.hidden = true; });
   });
+}
+// 22/12/2026 (Laurent : « la liste des derniers paiements, en clair, avec qui il a fait, le montant et ce qu'il a acheté ») :
+// paiements Stripe de la période (sans les commandes à 0 € par code promo, comptées à part) ; un clic sur le nom ouvre ses échanges.
+function dessinerPaiements(el, P, suivis) {
+  const d0 = debutDe(periode), dans = q => !d0 || String(q).slice(0, 10) >= d0;
+  const tous = (P && P.paiements) || [];
+  const L = tous.filter(x => x.montant > 0 && dans(x.quand));
+  const promo = tous.filter(x => !(x.montant > 0) && x.remise > 0 && dans(x.quand)).length, essais = tous.filter(x => x.essai && dans(x.quand)).length;
+  const parEmail = new Map(); suivis.forEach(s => (s.emails || []).forEach(e => parEmail.set(String(e).toLowerCase(), s)));
+  const ventes = window.__ventes || [];
+  const eur = v => v.toLocaleString('fr-FR', {minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2}) + '\u00a0€';
+  const quand = t => { const d = new Date(t); return isNaN(d) ? esc(String(t).slice(0, 16)) : d.toLocaleString('fr-FR', {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}); };
+  const total = L.reduce((n, x) => n + x.montant, 0);
+  const rembDe = x => { const v = ventes.find(y => String(y.quand).slice(0, 16) === String(x.quand).slice(0, 16)); return v ? Math.max(0, Math.round((x.montant - v.montant) * 100) / 100) : 0; };
+  const rembTotal = L.reduce((n, x) => n + rembDe(x), 0);
+  const memeNom = (a, b) => { const n = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); return !a || !b || n(b).includes(n(a).split(' ')[0]) || n(a).includes(n(b).split(' ')[0]); };
+  const li = x => { const s = parEmail.get(x.email), client = s && s.client, nom = (client || x.nom || x.email || 'Client') + (client && x.nom && !memeNom(client, x.nom) && !String(x.email).includes(String(x.nom).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().split(' ').pop()) ? ` (payé par ${x.nom})` : '');
+    const v = ventes.find(y => String(y.quand).slice(0, 16) === String(x.quand).slice(0, 16)), remb = v ? Math.round((x.montant - v.montant) * 100) / 100 : 0;
+    const cle = s && (s.emails || [])[0] ? cleEmail(s.emails[0]) : '';
+    return `<li class="pai"><div class="pai-l1"><b class="pai-m">${eur(x.montant)}</b><span>${esc(x.quoi)}</span></div>
+      <div class="pai-l2 petit">${cle ? `<button class="btn-lien" data-suivi="${esc(cle)}">${esc(nom)}</button>` : `<b>${esc(nom)}</b>`}${x.ville ? ' · ' + esc(x.ville) : ''} · ${quand(x.quand)}${remb > 0 ? ` · <b>${eur(remb)} remboursés</b>` : ''}</div></li>`; };
+  const N = 8, dernier = tous.find(x => x.montant > 0);
+  el.innerHTML = `<h2 class="sv-h2">Derniers paiements</h2>` + (!P ? '<p class="petit">Pas encore de données : HQ les envoie dans les dix minutes.</p>'
+    : (L.length ? `<p class="vs-tete"><b>${L.length}</b> paiement${L.length > 1 ? 's' : ''} ${libPeriode(periode)}, <b>${eur(total)}</b> encaissés${rembTotal ? `, dont ${eur(rembTotal)} remboursés depuis` : ''}.</p><ul class="pai-liste">${L.slice(0, N).map(li).join('')}</ul>${L.length > N ? `<details class="vs-detail"><summary>Voir les ${L.length - N} autres</summary><ul class="pai-liste">${L.slice(N).map(li).join('')}</ul></details>` : ''}`
+      : `<p>Aucun paiement ${libPeriode(periode)}${dernier ? ` ; le dernier date du ${quand(dernier.quand)}` : ''}.</p>`)
+    + (promo || essais ? `<p class="petit">Aussi ${libPeriode(periode)} : ${[promo ? `${promo} commande${promo > 1 ? 's' : ''} avec un code promo (0 €)` : '', essais ? `${essais} abonnement${essais > 1 ? 's' : ''} en essai gratuit` : ''].filter(Boolean).join(' et ')}.</p>` : ''));
 }
 // 17/11/2026 (Laurent) : en haut de l'admin, les deux ou trois arbres sur lesquels l'archiviste travaille, et la file ; pas le détail.
 function blocTravail(t) {
@@ -829,6 +894,11 @@ async function activerNotifications(b) {
     dire('Notifications : actives sur cet appareil');
   } catch (e) { console.warn(e); dire('Échec : ' + (e.message || e)); }
 }
+// 22/12/2026 (Laurent : « je m'y perds un peu avec les différents onglets », et « Impressions » ne s'affichait pas sur son téléphone
+// en portrait) : les cinq onglets, décrits ici seulement ; « Archiviste » devient « Échanges » (mails des clients et des mairies,
+// et ce que l'archiviste fait en ce moment).
+const ONGLETS = [['accueil', 'Accueil'], ['clients', 'Clients'], ['archiviste', 'Échanges'], ['impressions', 'Impressions'], ['chantiers', 'Chantiers']];
+const rail = c => `<nav class="rail" aria-label="Administration">${ONGLETS.map(([k, l]) => `<button data-t="${k}"${k === c ? ' aria-current="true"' : ''}>${l}</button>`).join('')}</nav>`;
 // 29/11/2026 : onglet « Chantiers » : la file tenue sur HQ (projets/vosracines/tickets), une seule lecture ; une demande d'une ligne
 // part dans chantiers_demandes, HQ en fait un ticket (rangé ensuite par Cowork).
 async function pageChantiers() {
@@ -839,7 +909,7 @@ async function pageChantiers() {
   const ligne = (t, sec) => `<li class="ch-t"><div class="ch-l1"><span class="ch-id">${esc(t.id || '')}</span><b>${esc(t.titre || '')}</b><span class="ch-qui">${esc(QUI[t.qui] || t.qui || '')}</span></div>
     ${t.demande ? `<div class="ch-dem">${esc(t.demande)}</div>` : ''}<div class="ch-meta">${esc([sec === 'en-cours' && t.debut ? 'depuis ' + t.debut : '', sec === 'fait' && t.fini ? 'fini ' + t.fini : '', t.tentatives && t.tentatives !== '0' ? t.tentatives + ' tentative(s)' : '', 'créé ' + (t.cree || '')].filter(Boolean).join(' · '))}</div></li>`;
   $app.innerHTML = barre() + `<main class="page large"><div class="admin">
-    <nav class="rail" aria-label="Administration"><button data-t="accueil">Accueil</button><button data-t="clients">Clients</button><button data-t="archiviste">Archiviste</button><button data-t="chantiers" aria-current="true">Chantiers</button><button data-t="impressions">Impressions</button></nav>
+    ${rail('chantiers')}
     <section class="chantiers"><h1>Chantiers</h1>
       <form class="ch-ajout" id="ch-form"><label class="etiq" for="ch-txt">Une demande, une idée, un défaut : une ligne suffit</label>
         <div class="rangee"><input id="ch-txt" type="text" required maxlength="500" placeholder="Ex. : sur la carte, afficher le nom des communes au survol"><button class="btn btn-1" type="submit">Ajouter</button></div>
@@ -877,7 +947,7 @@ async function pageImpressions() {
   const enCours = C.filter(c => !['SHIPPED', 'CANCELED', 'REJECTED'].includes(c.code)), parties = C.filter(c => c.code === 'SHIPPED'), autres = C.filter(c => ['CANCELED', 'REJECTED'].includes(c.code));
   const bloc = (t, L) => L.length ? `<h2 class="sv-h2">${t} <small>(${L.length})</small></h2><ul class="sv-dem">${L.map(cmd).join('')}</ul>` : '';
   $app.innerHTML = barre() + `<main class="page large"><div class="admin">
-    <nav class="rail" aria-label="Administration"><button data-t="accueil">Accueil</button><button data-t="clients">Clients</button><button data-t="archiviste">Archiviste</button><button data-t="chantiers">Chantiers</button><button data-t="impressions" aria-current="true">Impressions</button></nav>
+    ${rail('impressions')}
     <section><h1>Impressions</h1>
       ${I ? (C.length ? bloc('En préparation', enCours) + bloc('Expédiées', parties) + bloc('Annulées ou refusées', autres) : '<p>Aucune commande d’impression.</p>')
           + `<p class="petit">Commandes chez l’imprimeur Lulu, relues par HQ toutes les dix minutes ; dernier changement le ${esc(j(I.maj))} à ${esc(String(I.maj || '').slice(11, 16).replace(':', ' h '))}.</p>` : '<p>Pas encore de données : HQ les envoie dans les dix minutes.</p>'}
@@ -885,13 +955,16 @@ async function pageImpressions() {
   brancherBarre();
   $app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => pageAdmin(b.dataset.t));
 }
-// 18/12/2026 (Laurent : « mon interface admin n'est pas très actionnable ») : accueil de l'administration. En haut, ce qui attend
-// une action (calculé sur HQ par afaire.py, publié dans suivi/_afaire), puis où en est chaque client, puis les chiffres.
+// 18/12/2026 (Laurent : « mon interface admin n'est pas très actionnable ») : accueil de l'administration (afaire.py sur HQ, suivi/_afaire).
+// 22/12/2026 (Laurent, deuxième version) : d'abord les chiffres sur la période choisie, puis les derniers paiements, les dernières
+// inscriptions, où en est chaque client, et enfin les sujets à traiter. Chaque information n'est qu'à un seul endroit.
 async function pageAccueil() {
   marquer({p: 'admin', o: 'accueil'});
   document.title = 'Accueil · Administration · Vos Racines';
   $app.innerHTML = barre() + '<main class="page large"><div class="chargement">Chargement…</div></main>';
-  const [A, suivis, arbres, comptes] = await Promise.all([S.afaire ? S.afaire().catch(() => null) : null, S.suivis ? S.suivis().catch(() => []) : [], S.tousArbres().catch(() => []), S.comptes().catch(() => [])]);
+  const [A, suivis, arbres, comptes, P, visites] = await Promise.all([S.afaire ? S.afaire().catch(() => null) : null, S.suivis ? S.suivis().catch(() => []) : [], S.tousArbres().catch(() => []), S.comptes().catch(() => []),
+    S.paiements ? S.paiements().catch(e => { console.warn(e); return null; }) : null, S.visites ? S.visites(new Date(DEBUT_MESURE + 'T00:00:00+01:00')).catch(e => { console.warn(e); return []; }) : []]);
+  await Promise.all(arbres.filter(a => a.livre && a.livre.etape === 'bat').map(async a => { a.validation = await S.validation(a.id).catch(() => null); }));
   const parRef = new Map(suivis.map(s => [s.ref, s]));
   const cleDe = ref => { const s = parRef.get(ref); return s && (s.emails || [])[0] ? cleEmail(s.emails[0]) : ''; };
   const arbre = id => arbres.find(a => a.id === id);
@@ -904,9 +977,8 @@ async function pageAccueil() {
     x.arbre && arbre(x.arbre) ? `<button class="btn" data-o="${esc(x.arbre)}" data-v="admin">Arbre</button>` : ''].join('');
   const groupes = [1, 2, 3, 4].map(p => {
     const L = items.filter(x => x.prio === p); if (!L.length) return '';
-    // les points du même type se replient au-delà de cinq
-    const types = [...new Set(L.map(x => x.type))];
-    return `<section class="af-groupe af-p${p}"><h2 class="sv-h2">${PRIO[p]} <span class="petit">${L.length}</span></h2>${types.map(t => {
+    const types = [...new Set(L.map(x => x.type))];   // les points du même type se replient au-delà de cinq
+    return `<section class="af-groupe af-p${p}"><h3 class="sv-h2">${PRIO[p]} <span class="petit">${L.length}</span></h3>${types.map(t => {
       const T = L.filter(x => x.type === t), vis = T.slice(0, 5), reste = T.slice(5);
       const li = x => `<li class="af-item"><span class="af-ic" aria-hidden="true">${ICONE[x.type] || '•'}</span><div class="af-txt"><b>${esc(x.titre)}</b>${x.detail || x.client ? `<span class="petit">${x.client ? esc(x.client) + (x.detail ? ' · ' : '') : ''}${esc(x.detail || '')}</span>` : ''}</div><span class="af-age petit">${esc(age(x.age_h))}</span><span class="af-bt">${boutons(x)}</span></li>`;
       return `<ul class="af-liste">${vis.map(li).join('')}</ul>${reste.length ? `<details class="af-plus"><summary>${reste.length} de plus</summary><ul class="af-liste">${reste.map(li).join('')}</ul></details>` : ''}`;
@@ -916,17 +988,31 @@ async function pageAccueil() {
   const E = (A && A.etapes) || {};
   const colonnes = Object.keys(NOMS).filter(k => (E[k] || []).length).map(k => `<div class="et-col"><h3>${NOMS[k]} <span class="petit">${E[k].length}</span></h3>${E[k].map(c => `<button class="et-chip${c.gratuit ? ' gratuit' : ''}" ${cleDe(c.ref) ? `data-suivi="${esc(cleDe(c.ref))}"` : ''} title="${esc(c.depuis ? 'depuis le ' + c.depuis : '')}">${esc(c.client)}${c.cadeau ? ' 🎁' : ''}</button>`).join('')}</div>`).join('');
   $app.innerHTML = barre() + `<main class="page large"><div class="admin">
-    <nav class="rail" aria-label="Administration"><button data-t="accueil" aria-current="true">Accueil</button><button data-t="clients">Clients</button><button data-t="archiviste">Archiviste</button><button data-t="chantiers">Chantiers</button><button data-t="impressions">Impressions</button></nav>
-    <section><h1>À faire</h1>
+    ${rail('accueil')}
+    <section class="accueil-admin">
+      <div class="ac-tete"><h1>Les chiffres</h1><div class="choix-periode" role="group" aria-label="Période des chiffres">${PERIODES.map(([k, l]) => `<button data-per="${k}" aria-pressed="${k === periode}">${l}</button>`).join('')}</div></div>
+      <div class="kpis" id="kpis"></div>
+      <div class="visites" id="visites"></div>
+      <div class="paiements" id="paiements"></div>
+      <div class="inscrits" id="inscrits"></div>
+      <h2 class="sv-h2">Où en est chaque client</h2><p class="petit">Un clic ouvre ses échanges. En gris : parcours gratuit ; 🎁 : cadeau.</p><div class="etapes-admin">${colonnes || '<p class="petit">Pas encore calculé par HQ.</p>'}</div>
+      <h2 class="sv-h2">Sujets à traiter${items.length ? ` <span class="petit">${items.length}</span>` : ''}</h2>
       ${A ? (items.length ? groupes : '<p>Rien en attente.</p>') + `<p class="petit">Calculé sur HQ le ${esc(dateFr(A.maj || ''))}${A.maj ? ' à ' + esc(String(A.maj).slice(11, 16)) : ''} (toutes les dix minutes).</p>` : '<p>La liste n’est pas encore publiée par HQ.</p>'}
-      <h2 class="sv-h2">Où en est chaque client</h2><p class="petit">Un clic ouvre ses échanges. En gris : parcours gratuit ; 🎁 : cadeau.</p><div class="etapes-admin">${colonnes}</div>
-      <h2 class="sv-h2">Les chiffres</h2><div class="kpis" id="kpis"></div><div class="inscrits" id="inscrits"></div>
     </section></div></main>`;
   brancherBarre();
-  try { dessinerKpis($app.querySelector('#kpis'), suivis, arbres); } catch (e) { console.warn(e); }
+  const versEchanges = racine => racine.querySelectorAll('[data-suivi]').forEach(b => b.onclick = () => { pageAdmin.client = b.dataset.suivi; pageAdmin('archiviste'); });
+  const dessiner = () => {
+    try { dessinerKpis($app.querySelector('#kpis'), suivis, arbres); } catch (e) { console.warn(e); }
+    try { dessinerVisites($app.querySelector('#visites'), visites, comptes); } catch (e) { console.warn(e); }
+    try { const el = $app.querySelector('#paiements'); dessinerPaiements(el, P, suivis); versEchanges(el); } catch (e) { console.warn(e); }
+  };
+  dessiner();
   try { dessinerInscrits($app.querySelector('#inscrits'), comptes); } catch (e) { console.warn(e); }
+  $app.querySelectorAll('[data-per]').forEach(b => b.onclick = () => { periode = b.dataset.per; ecrire('vr-periode', periode);
+    $app.querySelectorAll('[data-per]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); dessiner(); });
+  $app.querySelectorAll('[data-insc]').forEach(b => b.onclick = () => { pageAdmin.filtre = b.dataset.insc; pageAdmin('clients'); });
   $app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => pageAdmin(b.dataset.t));
-  $app.querySelectorAll('[data-suivi]').forEach(b => b.onclick = () => { pageAdmin.client = b.dataset.suivi; pageAdmin('archiviste'); });
+  versEchanges($app);
   $app.querySelectorAll('[data-o]').forEach(b => b.onclick = () => ouvrirArbre(b.dataset.o, b.dataset.v));
   $app.querySelectorAll('[data-rl]').forEach(b => b.onclick = () => livre(arbres.find(a => a.id === b.dataset.rl), true));
 }
@@ -938,7 +1024,7 @@ async function pageAdmin(onglet) {
   if (onglet === 'chantiers') return pageChantiers();
   if (onglet === 'impressions') return pageImpressions();
   document.title = 'Administration · Vos Racines';
-  const [arbres, comptes, suivis, travail, visites] = await Promise.all([S.tousArbres(), S.comptes(), S.suivis ? S.suivis().catch(() => []) : [], S.travail ? S.travail().catch(() => null) : null, S.visites ? S.visites(new Date(Date.now() - 31 * 864e5)).catch(e => { console.warn(e); return []; }) : []]);
+  const [arbres, comptes, suivis, travail] = await Promise.all([S.tousArbres(), S.comptes(), S.suivis ? S.suivis().catch(() => []) : [], onglet === 'archiviste' && S.travail ? S.travail().catch(() => null) : null]);
   // 02/11/2026 (D1) : étape du livre et validation du bon à tirer, visibles dans l'onglet Clients
   await Promise.all(arbres.filter(a => a.livre && a.livre.etape === 'bat').map(async a => { a.validation = await S.validation(a.id).catch(() => null); }));
   // un client = toutes ses adresses (comptes de l'espace, adresses des commandes), regroupées par boîte réelle
@@ -1005,24 +1091,17 @@ async function pageAdmin(onglet) {
     return ligne(c.nom || c.emails[0], (as.length ? as.map(x => pourDe(x) + court(x)).join(' · ') : court(a)) + (passesCourt ? ' · ' + passesCourt : ''), a, a && a.validation, menuP,
       (c.nom + ' ' + c.emails.join(' ') + ' ' + c.arbres.map(titre).join(' ')).toLowerCase(), ferme); };
   $app.innerHTML = barre() + `<main class="page large"><div class="admin">
-    <nav class="rail" aria-label="Administration"><button data-t="accueil">Accueil</button><button data-t="clients" aria-current="${onglet === 'clients'}">Clients</button><button data-t="archiviste" aria-current="${onglet === 'archiviste'}">Archiviste</button><button data-t="chantiers" aria-current="${onglet === 'chantiers'}">Chantiers</button><button data-t="impressions">Impressions</button></nav>
-    <section>${onglet === 'archiviste' ? `<h1>Archiviste</h1><div id="suivi"></div>` : `<h1>Clients</h1>
-      ${blocTravail(travail)}
-      <div class="kpis" id="kpis"></div>
-      <div class="visites" id="visites"></div>
-      <div class="inscrits" id="inscrits"></div>
-      <div class="lectures" id="lectures"></div>
+    ${rail(onglet)}
+    <section>${onglet === 'archiviste' ? `<h1>Échanges</h1>${blocTravail(travail)}<div id="suivi"></div>` : `<h1>Clients</h1>
       <div class="outils"><label class="cache-visuel" for="filtre">Rechercher</label><input id="filtre" type="search" placeholder="Nom, adresse, titre…"></div>
       <ul class="adm-clients">${clients.map(ligneClient).join('')}</ul>
       ${orphelins.length ? `<h2 class="sv-h2">Arbres sans client</h2><ul class="adm-clients">${orphelins.map(a => ligne(a.titre, court(a), a, a.validation, actionsArbre(a, true), (a.titre + ' ' + (a.sous_titre || '')).toLowerCase())).join('')}</ul>` : ''}
+      <div class="lectures" id="lectures"></div>
       <form class="form-compte" id="fc" hidden><b>Modifier un accès</b>
         <label class="etiq" for="fc-email">Adresse e-mail du client</label><input id="fc-email" type="email" required>
         <div class="cases">${arbres.map(a => `<label><input type="checkbox" value="${esc(a.id)}"> ${esc(a.titre)}</label>`).join('')}</div>
         <div class="rangee"><button class="btn btn-1" type="submit">Enregistrer</button><label><input type="checkbox" id="fc-lien"> envoyer aussi un lien d’accès</label><span class="note-ok" id="fc-ok" role="status"></span></div></form>`}</section></div></main>`;
   brancherBarre();
-  const kp = $app.querySelector('#kpis'); if (kp) try { dessinerKpis(kp, suivis, arbres); } catch (e) { console.warn(e); }
-  const vi = $app.querySelector('#visites'); if (vi) try { dessinerVisites(vi, visites, comptes); } catch (e) { console.warn(e); }
-  const ins = $app.querySelector('#inscrits'); if (ins) try { dessinerInscrits(ins, comptes); } catch (e) { console.warn(e); }
   const le = $app.querySelector('#lectures');
   if (le && S.lectures) S.lectures(new Date(Date.now() - 14 * 864e5), arbres.map(a => a.id)).then(L => {
     const titre = id => (arbres.find(a => a.id === id) || {}).titre || id, quoi = {relire: 'livre', arbre: 'arbre', orienter: 'orientation'};
@@ -1042,6 +1121,7 @@ async function pageAdmin(onglet) {
   $app.querySelectorAll('[data-suivi]').forEach(b => b.onclick = () => { pageAdmin.client = b.dataset.suivi; pageAdmin('archiviste'); });
   const fl = $app.querySelector('#filtre');
   if (fl) fl.oninput = () => { const q = fl.value.toLowerCase(); $app.querySelectorAll('[data-f]').forEach(li => li.hidden = !li.dataset.f.includes(q)); };
+  if (fl && pageAdmin.filtre) { fl.value = pageAdmin.filtre; fl.oninput(); } pageAdmin.filtre = null;   // 22/12/2026 : clic sur une inscription de l'accueil
   $app.querySelectorAll('[data-insc]').forEach(b => b.onclick = () => { if (!fl) return; fl.value = b.dataset.insc; fl.oninput(); fl.scrollIntoView({behavior: 'smooth', block: 'start'}); });
   const fc = $app.querySelector('#fc');
   if (fc) {
