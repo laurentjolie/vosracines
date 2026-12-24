@@ -21,12 +21,12 @@ const rayon = g => (g <= 3 ? 120 + g * 100 : 420 + (g - 3) * 150);
 const MOIS = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 // 02/11/2026 (audit UX, D1) : 5e élément = le mot court affiché sur la carte, à la place du glyphe (couleur seule, 15 px)
 const PREUVE = {acte: ['●', 'p-acte', 'Acte lu', 'nous avons lu l’acte', 'Acte'], piste: ['◐', 'p-piste', 'Piste', 'indiqué par d’autres chercheurs, pas encore vérifié', 'Piste'],
-  hypothese: ['○', 'p-hyp', 'Hypothèse', 'probable, à confirmer', 'Supposé'], famille: ['◆', 'p-fam', 'Donné par la famille', 'information transmise par la famille', 'Famille']};
+  hypothese: ['○', 'p-hyp', 'Hypothèse', 'probable, à confirmer', 'Supposé'], famille: ['◆', 'p-fam', 'Connu de la famille', 'ce que la famille nous a raconté', 'Famille']};
 // 29/10 : le trait dit la solidite du lien de parente (du parent vers l'enfant), pas seulement la personne
 const LIEN = {acte: {w: 3, d: '', lib: 'Lien prouvé par un acte'}, piste: {w: 2.2, d: '9 6', lib: 'Lien probable (piste)'},
-  hypothese: {w: 2.2, d: '1.5 6', lib: 'Lien supposé (hypothèse)'}, famille: {w: 2.2, d: '12 4 2 4', lib: 'Lien donné par la famille'}, inconnu: {w: 2, d: '4 4', lib: 'Lien non vérifié'}};
+  hypothese: {w: 2.2, d: '1.5 6', lib: 'Lien supposé (hypothèse)'}, famille: {w: 2.2, d: '12 4 2 4', lib: 'Lien connu de la famille'}, inconnu: {w: 2, d: '4 4', lib: 'Lien non vérifié'}};
 const lienDe = x => { const n = x && ((x.li && x.li.niv) || x.nl); if (!n) return LIEN.inconnu; if (n.startsWith('hyp')) return LIEN.hypothese; return LIEN[n] || LIEN.piste; };
-const LIBNL = {acte: 'prouvé par un acte', piste: 'probable : une piste, pas encore d’acte lu', hypothese: 'supposé : une hypothèse à confirmer', famille: 'donné par la famille'};
+const LIBNL = {acte: 'prouvé par un acte', piste: 'probable : une piste, pas encore d’acte lu', hypothese: 'supposé : une hypothèse à confirmer', famille: 'connu de la famille'};
 const preuve = n => PREUVE[n] || (n && n.startsWith('hyp') ? PREUVE.hypothese : n ? PREUVE.piste : null);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sansAccent = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -1197,7 +1197,7 @@ export function creerArbre(racineEl, data, opt = {}) {
         <li><b>Prouvé</b> : nous avons lu, sur l’image du registre, un acte qui nomme les parents (naissance, baptême, mariage, décès).</li>
         <li><b>Probable</b> : pas encore d’acte lu, mais un relevé indexé avec sa cote, ou deux sources indépendantes qui concordent.</li>
         <li><b>Supposé</b> : un seul indice, ou un recoupement par élimination. À confirmer.</li>
-        <li><b>Donné par la famille</b> : personnes vivantes ou récentes ; nous ne faisons pas de recherche sur les vivants.</li></ul></details></div>`;
+        <li><b>Connu de la famille</b> : personnes vivantes ou récentes ; nous ne faisons pas de recherche sur les vivants.</li></ul></details></div>`;
     av.hidden = false; av.querySelector('.fermer').onclick = fermerActe; av.onclick = e => { if (e.target === av) fermerActe(); };
     av.querySelectorAll('[data-voir]').forEach(b => b.onclick = () => { fermerActe(); voir(b.dataset.voir); });
     av.querySelectorAll('[data-reg]').forEach(b => b.onclick = () => ouvrirRegistre(b.dataset.reg, () => ouvrirLien(id)));
