@@ -33,6 +33,7 @@ const sansAccent = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLow
 export const an = e => ((e && e.d && String(e.d).match(/\d{4}/)) || [''])[0];   // 24/12/2026 : l’année, même dans « vers 1664 »
 export function dateLongue(d) {
   if (!d) return '';
+  const q = /^(vers|avant|après) (\d{4}-.*)$/.exec(d); if (q) return (q[1] === 'avant' ? 'avant le ' : q[1] + ' le ').replace(/ le $/, /-\d+-/.test(q[2]) ? ' le ' : ' ') + dateLongue(q[2]);
   const [y, m, j] = d.split('-');
   if (j) return `${+j === 1 ? '1er' : +j} ${MOIS[+m - 1]} ${y}`;
   if (m) return `${MOIS[+m - 1]} ${y}`;
