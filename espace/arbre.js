@@ -30,7 +30,7 @@ const LIBNL = {acte: 'prouvé par un acte', piste: 'probable : une piste, pas en
 const preuve = n => PREUVE[n] || (n && n.startsWith('hyp') ? PREUVE.hypothese : n ? PREUVE.piste : null);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sansAccent = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-export const an = e => (e && e.d ? e.d.slice(0, 4) : '');
+export const an = e => ((e && e.d && String(e.d).match(/\d{4}/)) || [''])[0];   // 24/12/2026 : l’année, même dans « vers 1664 »
 export function dateLongue(d) {
   if (!d) return '';
   const [y, m, j] = d.split('-');
@@ -1072,7 +1072,7 @@ export function creerArbre(racineEl, data, opt = {}) {
   function evt(lib, e, extra = '', pq = '') {
     if (!e) return '';
     const pv = preuve(e.niv), quand = dateLongue(e.d), ou = e.p ? ` à ${esc(lieuCourt(e.p))}` : '';
-    return `<li><span class="pv ${pv ? pv[1] : ''}" title="${pv ? esc(pv[2] + ' : ' + pv[3]) : ''}">${pv ? pv[0] : ''}</span><span>${lib} ${quand ? (/^\d{4}$/.test(e.d) ? 'en ' : 'le ') + esc(quand) : ''}${ou}${extra}${pq}</span></li>`;
+    return `<li><span class="pv ${pv ? pv[1] : ''}" title="${pv ? esc(pv[2] + ' : ' + pv[3]) : ''}">${pv ? pv[0] : ''}</span><span>${lib} ${quand ? (/^\d{4}$/.test(e.d) ? 'en ' : /^\d/.test(e.d) ? 'le ' : '') + esc(quand) : ''}${ou}${extra}${pq}</span></li>`;
   }
   // 06/11/2026 (Laurent) : toute supposition dit d'où elle vient. Sous un fait qui n'est pas prouvé par un acte lu,
   // la source notée pour cet événement ; à défaut, on le dit franchement.
