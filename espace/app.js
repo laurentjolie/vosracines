@@ -32,10 +32,14 @@ const ecrire = (k, v) => { try { v == null ? localStorage.removeItem(k) : localS
 
 // ---------------------------------------------------------------- source de données
 // 09/11/2026 : ce qu'un lien de partage montre : les personnes et les familles de la version client, sans actes ni registre
-function allege(x) {
+const vivantsDe = xs => new Set(xs.flatMap(x => Object.entries(x.personnes || {}).filter(([, p]) => p.v).map(([k]) => k)));
+function allege(x, viv = vivantsDe([x])) {
   const P = {};
-  for (const [k, p] of Object.entries(x.personnes || {})) { const q = {...p}; delete q.ac; delete q.no; delete q.src; P[k] = q; }
-  return {personnes: P, familles: x.familles || []};
+  for (const [k, p] of Object.entries(x.personnes || {})) { const q = {...p}; delete q.ac; delete q.no; delete q.src;
+    // une personne vivante : son nom et sa place dans l'arbre, rien d'autre (promesse de la page Confidentialité)
+    if (q.v) { for (const c of ['na', 'ba', 'de', 'me', 'so', 'ra', 'pep']) delete q[c]; if (q.li) q.li = {niv: 'famille', pq: 'Lien connu de la famille.'}; }
+    P[k] = q; }
+  return {personnes: P, familles: (x.familles || []).map(f => viv.has(f.h) || viv.has(f.w) ? {...f, mar: null} : f)};
 }
 let S;   // {connexion, onUtilisateur, demanderLien, entrerParLien, estLien, compte, arbres, arbre, comptes, majCompte, sortir}
 async function sourceFirebase() {
@@ -135,7 +139,8 @@ async function sourceFirebase() {
       const a = new Uint8Array(18); crypto.getRandomValues(a);
       const j = Array.from(a, x => x.toString(16).padStart(2, '0')).join('');
       const qs = await fb.getDocs(fb.collection(db, 'arbres', meta.id, 'client'));
-      const morceaux = qs.docs.sort((x, y) => +x.id - +y.id).map(d => { let x = d.data(); if (typeof x.d === 'string') x = JSON.parse(x.d); return allege(x); });
+      const bruts = qs.docs.sort((x, y) => +x.id - +y.id).map(d => { let x = d.data(); if (typeof x.d === 'string') x = JSON.parse(x.d); return x; });
+      const viv = vivantsDe(bruts), morceaux = bruts.map(x => allege(x, viv));
       await fb.setDoc(fb.doc(db, 'partages', j), {arbre: meta.id, par: U.email, titre: meta.titre || '', sous_titre: meta.sous_titre || '', cree: fb.serverTimestamp(),
         expire: new Date(Date.now() + jours * 86400000), morceaux: morceaux.length});
       for (const [k, x] of morceaux.entries()) await fb.setDoc(fb.doc(db, 'partages', j, 'client', String(k)), {d: JSON.stringify(x)});
@@ -193,7 +198,7 @@ async function sourceDev() {   // données locales pour essayer l'interface sans
   }
   const comptes = {};
   for (const a of idx.arbres) for (const e of a.lecteurs || []) (comptes[e] = comptes[e] || {arbres: []}).arbres.push(a.id);
-  const user = DEV === 'admin' ? {email: 'laurentjolie@gmail.com', admin: true} : {email: 'benjaminabdi@gmail.com', admin: false};
+  const user = DEV === 'admin' ? {email: 'laurentjolie@gmail.com', admin: true} : {email: 'client@exemple.fr', admin: false};
   // 02/12/2026 (audit UX) : « &cas=lien » ouvre la page du lien d'accès reçu par e-mail, « &cas=lien,lien-expire » un lien périmé ;
   // « &cas=pdf » un PDF d'essai d'un seul morceau (dev/pdf) ; le partage de l'arbre marche aussi en local.
   if (CAS.includes('pdf')) for (const a of idx.arbres) if (a.livre) a.livre.pdf = {nom: 'livre-essai.pdf', taille: 600, morceaux: 1};
@@ -573,7 +578,7 @@ async function pagePartage(meta) {
     const liste = await S.mesPartages(meta.id).catch(() => []);
     $app.innerHTML = barre(meta.titre) + `<main class="page partage"><h1>Partager l’arbre</h1>
       <p>Pour faire vérifier les premières générations par un proche, envoyez-lui un lien : il verra l’arbre en lecture seule, sans créer de compte.</p>
-      <ul class="petit"><li>Le lien montre l’arbre seulement : ni le livre, ni les actes, ni vos choix.</li><li>Les personnes vivantes y apparaissent comme dans votre espace, sans date ni lieu.</li><li>Toute personne qui a le lien peut voir l’arbre pendant 30 jours (un an pour le lien d’un carton) ; vous pouvez l’arrêter quand vous voulez.</li>${meta.livre ? '<li>Si le livre est une surprise, choisissez bien à qui vous envoyez le lien : le titre de l’arbre s’affiche.</li>' : ''}</ul>
+      <ul class="petit"><li>Le lien montre l’arbre seulement : ni le livre, ni les actes, ni vos choix.</li><li>Les personnes vivantes y apparaissent sans date ni lieu.</li><li>Toute personne qui a le lien peut voir l’arbre pendant 30 jours (un an pour le lien d’un carton) ; vous pouvez l’arrêter quand vous voulez.</li>${meta.livre ? '<li>Si le livre est une surprise, choisissez bien à qui vous envoyez le lien : le titre de l’arbre s’affiche.</li>' : ''}</ul>
       ${nouveau ? `<div class="note" role="status"><label for="pt-lien"><b>Votre lien est prêt.</b> Envoyez-le à la personne de votre choix :</label><input id="pt-lien" readonly value="${esc(lienDe(nouveau))}">
         <div class="rangee pt-envoi">${navigator.share ? '<button class="btn btn-1" id="pt-partager">Envoyer…</button>' : ''}<a class="btn${navigator.share ? '' : ' btn-1'}" id="pt-mail" href="mailto:?subject=${encodeURIComponent(`L’arbre généalogique : ${meta.titre || ''}`)}&body=${encodeURIComponent(`Bonjour,\n\nVoici l’arbre généalogique de notre famille, préparé par Vos Racines. Pouvez-vous jeter un œil aux premières générations et me dire si vous voyez une erreur ?\n\n${lienDe(nouveau)}\n\nLe lien est valable 30 jours, sans compte à créer.`)}">Envoyer par e-mail</a><button class="btn" id="pt-copier">Copier le lien</button></div></div>` : ''}
       <div class="rangee"><button class="btn${nouveau || liste.length ? '' : ' btn-1'}" id="pt-creer">${nouveau || liste.length ? 'Créer un autre lien' : 'Créer un lien de partage'}</button><button class="btn" id="pt-retour">Retour à mes livres</button></div>
