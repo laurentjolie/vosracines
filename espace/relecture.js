@@ -763,7 +763,7 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
   let plis = {}; try { plis = JSON.parse(localStorage.getItem(CLE_PLIS) || '{}') || {}; } catch (e) {}
   const blocMot = n => `<section class="ch-bloc ch-situ ch-mot" data-bloc="mot" data-anc="mot"><div class="ch-fixe"><div class="ch-fixe-t"><h3 class="ch-t">Le mot d’ouverture</h3><span class="ch-ok" role="status"></span></div>
       <p class="ch-ici">Il est à la page ${n}, juste au-dessus.</p>
-      <p>Ces quelques lignes ouvrent le livre. Pour les changer, ${tactile() ? 'touchez' : 'cliquez sur'} le texte dans la page : il devient un champ où vous écrivez directement. Nous refaisons ensuite la mise en page.</p>
+      <p>Ces quelques lignes ouvrent le livre. Pour les changer, prenez le bouton ci-dessous ou le petit crayon dans la page : le texte devient un champ où vous écrivez directement. Nous refaisons ensuite la mise en page.</p>
       <div class="rangee"><button type="button" class="btn btn-2" data-mot-modifier>${ICONE_CRAYON} Modifier le mot d’ouverture</button><button type="button" class="btn-lien" data-mot-origine hidden>Revenir au texte du livre</button></div></div></section>`;
   function majBlocMot() {
     const b = pagesEl.querySelector('.ch-mot'); if (!b || !pageMot) return;
@@ -785,7 +785,7 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
         amont.innerHTML = `<h2 class="rl-lib">Avant de feuilleter : deux choix</h2>${recus || ''}${['titre', 'theme'].map(n => C.bloc(n, {ouvert: n in plis ? !!plis[n] : n === premier})).join('')}${!pageMot ? C.bloc('mot', {ouvert: ouvert('mot')}) : ''}`;
         pagesEl.querySelector('.planche[data-pl="0"]').insertAdjacentHTML('afterend', `<div class="rl-situ" data-anc="couv">${C.bloc('couverture', {situ: 'La page 1, juste au-dessus, est la couverture.', ouvert: ouvert('couverture')})}</div>`);
         pagesEl.querySelector(`.planche[data-pl="${PL.length - 1}"]`).insertAdjacentHTML('afterend', `<div class="rl-situ" data-anc="quat">${C.bloc('quatrieme', {situ: `La page ${N}, juste au-dessus, est la quatrième de couverture : le dos du livre.`, ouvert: ouvert('quatrieme')})}</div>`);
-        aval.innerHTML = `<h2 class="rl-lib">Après le livre : pour l’enrichir</h2>${['images', 'documents', 'creuser'].map(n => C.bloc(n, {ouvert: ouvert(n)})).join('')}`;
+        aval.innerHTML = `<h2 class="rl-lib">Après le livre : pour l’enrichir</h2>${['images', 'documents', 'creuser', 'annexe'].map(n => C.bloc(n, {ouvert: ouvert(n)})).join('')}`;
         navChoix = true;
       } else if (admin && recus) amont.innerHTML = recus;
       if (pageMot) { const pl = pageDiv(pageMot)?.closest('.planche'); if (pl) pl.insertAdjacentHTML('afterend', `<div class="rl-situ" data-anc="motb">${blocMot(pageMot)}</div>`); }
@@ -893,7 +893,7 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
       } else if (finiPJ === null && lecteur && S.finirPremierJet) {
         haut = `<button class="btn btn-1" data-fini-pj><span>J’ai fini<span class="rl-long"> ma relecture</span></span></button>`;
         bas = `<h2>Vous avez fini ?</h2><p>Quand vous nous dites que vous avez fini, nous reprenons tout de suite vos commentaires et vos corrections, et nous préparons le <b>bon à tirer</b> : la version que vous relirez une dernière fois, que vous pourrez encore faire corriger, puis valider.</p>
-          <p class="petit">Rien ne presse : prenez le temps de tout feuilleter. C’est souvent un moment d’émotion.</p>${choixLibres()}
+          <p class="petit">Rien ne presse : prenez le temps de tout feuilleter.</p>${choixLibres()}
           <button class="btn btn-1 rl-fin-bt" data-fini-pj>J’ai fini ma relecture</button>`;
       } else if (finiPJ === null) bas = `<h2>Fin du premier jet</h2><p>Premier jet ${esc(L.version || '')} : le client dit ici quand il a fini sa relecture (bouton « J’ai fini ma relecture »).</p>`;
     } else if (etape === 'bat' && validation !== undefined) {
@@ -925,9 +925,9 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
     el.querySelector('.rl-aide-t').textContent = consigne;
     modeEl.innerHTML = `<div class="rl-mode-int"><button type="button" class="rl-mode-x" data-fermer aria-label="Fermer le mode d’emploi">×</button>
       <p><b>${etape === 'bat' ? 'Bon à tirer.' : etape === 'premier_jet' ? 'Premier jet.' : 'Votre livre.'}</b> ${etape === 'bat' ? 'C’est la dernière relecture : signalez ce qu’il faut encore changer, nous le corrigeons. Prenez le temps de tout relire, et validez seulement quand tout vous convient ; le PDF vous est alors remis.' : etape === 'premier_jet' ? 'Découvrez-le au calme, en prenant votre temps. Vos commentaires nous servent à préparer le bon à tirer : la version que vous relirez, que vous pourrez encore faire corriger, puis valider.' : 'Feuilletez-le et dites-nous ce que vous en pensez.'}</p>
-      <ul><li><b>Corriger un texte :</b> ${tactile() ? 'touchez la ligne, puis « Modifier ce texte » (ou gardez le doigt appuyé dessus)' : 'double-cliquez sur la ligne (ou cliquez dessus, puis « Modifier ce texte »)'}. Un champ s’ouvre à sa place : écrivez, puis Entrée. La ligne corrigée reste surlignée et votre correction apparaît dans les commentaires.</li>
-      <li><b>Le titre et le mot d’ouverture</b> se modifient ${tactile() ? 'en les touchant' : 'd’un seul clic'}, dans la page : ils portent un petit crayon.</li>
-      <li><b>Laisser une remarque :</b> écrivez-la dans le cadre « Commentaires ». Pour viser une phrase, ${tactile() ? 'touchez sa ligne, puis « Commenter cette ligne »' : 'sélectionnez-la, puis « Commenter ce passage »'} ; pour une image, touchez son numéro.</li>
+      <ul><li><b>Corriger un texte :</b> ${tactile() ? 'touchez' : 'cliquez sur'} la ligne, puis « Modifier ce texte ». Un champ s’ouvre à sa place : écrivez, puis Entrée. La ligne corrigée reste surlignée et votre correction apparaît dans les commentaires.</li>
+      <li><b>Le titre et le mot d’ouverture</b> se modifient dans la page, avec le petit crayon « Modifier » posé à côté.</li>
+      <li><b>Laisser une remarque :</b> écrivez-la dans le cadre « Commentaires ». Pour viser une phrase, ${tactile() ? 'touchez sa ligne, puis « Commenter cette ligne »' : 'sélectionnez-la, puis « Commenter ce passage »'} ; pour une image, ${tactile() ? 'touchez' : 'cliquez sur'} « Commenter cette image ».</li>
       ${veutChoix ? '<li><b>Vos choix</b> (titre, style, couverture, quatrième, images, documents) sont avant la première page, sous la couverture et après la dernière page. Chacun s’enregistre tout seul.</li>' : ''}
       ${etape === 'bat' && peutValider && !validation ? '<li><b>Valider :</b> bouton « Je valide mon livre », en haut, ou à la fin du livre.</li>' : etape === 'premier_jet' && lecteur && !finiPJ ? '<li><b>Quand vous avez fini :</b> bouton « J’ai fini ma relecture », en haut, ou à la fin du livre.</li>' : ''}</ul></div>`;
     el.querySelectorAll('[data-valider]').forEach(b => b.onclick = () => demanderValidation(b));

@@ -29,9 +29,9 @@ export async function chargerChoix(meta, S, U, opt = {}) {
   const [prop, choix0, depots0] = await Promise.all([S.proposition(meta.id).catch(() => null), S.choix(meta.id, U.email).catch(() => null), S.mesDepots(meta.id, U.email).catch(() => [])]);
   const P = {themes: [], couvertures: [], quatriemes: [], images: [], titres: [], documents: [], photos: [], ...(prop || {})};
   for (const k of ['themes', 'couvertures', 'quatriemes', 'images', 'titres', 'documents', 'photos']) if (!Array.isArray(P[k])) P[k] = [];
-  const choix = {couverture_note: '', quatrieme_note: '', titre: '', theme: '', couverture: '', quatrieme: '', images: [], ambiance: '', creuser: '', mot: '', usage_prive: false, couverture_doc: '', quatrieme_doc: '', ...(choix0 || {})};
+  const choix = {couverture_note: '', quatrieme_note: '', titre: '', theme: '', couverture: '', quatrieme: '', images: [], ambiance: '', creuser: '', mot: '', usage_prive: false, couverture_doc: '', quatrieme_doc: '', annexe_conjoint_note: '', ...(choix0 || {})};
   if (!Array.isArray(choix.images)) choix.images = [];
-  for (const k of ['titre', 'theme', 'couverture', 'quatrieme', 'mot', 'creuser', 'ambiance', 'couverture_note', 'quatrieme_note', 'couverture_doc', 'quatrieme_doc']) if (typeof choix[k] !== 'string') choix[k] = '';
+  for (const k of ['titre', 'theme', 'couverture', 'quatrieme', 'mot', 'creuser', 'ambiance', 'couverture_note', 'quatrieme_note', 'couverture_doc', 'quatrieme_doc', 'annexe_conjoint_note']) if (typeof choix[k] !== 'string') choix[k] = '';
   let depots = depots0 || [], racine = null, usageDepot = 'document';
   const ecoute = new Set();   // fonctions prévenues à chaque changement : f(champ)
   const C = {dispo: !!prop, P, choix, ecouter: f => ecoute.add(f)};
@@ -100,7 +100,7 @@ export async function chargerChoix(meta, S, U, opt = {}) {
   };
   const nombre = n => ['', 'Un habillage', 'Deux habillages', 'Trois habillages', 'Quatre habillages', 'Cinq habillages'][n] || n + ' habillages';
   const corps = nom => {
-    if (nom === 'titre') return `<p class="aide">Quelques propositions, ou le titre de votre choix.${opt.livre ? ' Vous pouvez aussi cliquer sur le titre de la couverture, page 1, et le réécrire sur place.' : ''}</p>
+    if (nom === 'titre') return `<p class="aide">Quelques propositions, ou le titre de votre choix.${opt.livre ? ' Vous pouvez aussi le réécrire sur la couverture, page 1, avec le petit crayon.' : ''}</p>
       <div class="or-titres" role="radiogroup" aria-label="Le titre">${P.titres.map(t => `<label class="or-titre ${choix.titre === t.id ? 'choisie' : ''}"><input type="radio" name="titre" value="${esc(t.id)}" ${choix.titre === t.id ? 'checked' : ''}>${t.reco ? RECO : ''}<b>${esc(t.titre)}</b>${t.sous_titre ? `<small>${esc(t.sous_titre)}</small>` : ''}${t.pourquoi ? `<span class="or-pq"><em>Pourquoi ce titre ?</em> ${esc(t.pourquoi)}</span>` : ''}</label>`).join('')}
         <label class="or-titre libre ${choix.titre.startsWith('libre:') ? 'choisie' : ''}"><input type="radio" name="titre" value="libre" ${choix.titre.startsWith('libre:') ? 'checked' : ''}><b>Votre titre</b><input type="text" id="ch-titre-libre" maxlength="120" aria-label="Votre titre" placeholder="Écrivez le titre que vous aimeriez" value="${esc(choix.titre.startsWith('libre:') ? choix.titre.slice(6) : '')}"><span class="rangee or-titre-ok-l"><button type="button" class="btn btn-2" data-titre-ok>Valider ce titre</button><span class="or-titre-msg" role="status"></span></span></label></div>`;
     if (nom === 'theme') return `<p class="aide">${nombre(P.themes.length)}, le même texte.</p>
@@ -117,16 +117,26 @@ export async function chargerChoix(meta, S, U, opt = {}) {
         <span><b>${esc(x.titre)}</b><small>${esc([x.lieu, x.epoque, x.source].filter(Boolean).join(' · '))}</small>${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">Voir l’image</a>` : ''}</span></label>`).join('')}</div>` : ''}
       <div class="or-lien"><label class="etiq" for="ch-url">Le lien d’une autre image</label><div class="rangee"><input id="ch-url" type="url" inputmode="url" placeholder="https://…"><button type="button" class="btn" data-ajurl>Ajouter</button></div><p class="msg-erreur" id="ch-url-err" role="alert"></p>
         <ul class="or-urls">${choix.images.filter(i => i.startsWith('http')).map(u => `<li><a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u.length > 70 ? u.slice(0, 70) + '…' : u)}</a> <button type="button" class="btn-lien" data-rurl="${esc(u)}">Retirer</button></li>`).join('')}</ul></div>
-      <label class="or-prive"><input type="checkbox" id="ch-prive" ${choix.usage_prive ? 'checked' : ''}> Ces images sont pour notre livre de famille, à usage privé.</label>`;
-    if (nom === 'documents') return `<p class="aide">Photos, livret de famille, lettres, faire-part, papiers militaires : tout ce qui peut nourrir le livre. Pour qu’un document puisse être reproduit dans le livre, envoyez-en un scan de bonne qualité (300 dpi ou plus), pas une photo prise au téléphone.</p>
+      <label class="or-prive"><input type="checkbox" id="ch-prive" ${choix.usage_prive ? 'checked' : ''}> Ces images sont pour notre livre de famille, à usage privé.</label>
+      <p class="petit">Pourquoi cette case ? Certaines images trouvées en ligne ont des droits réservés ou mal établis : nous ne les imprimons que si le livre reste dans la famille.</p>`;
+    if (nom === 'documents') return `<p class="aide">Photos, livret de famille, lettres, faire-part, papiers militaires : tout ce qui peut nourrir le livre. Pour nos recherches, une photo prise au téléphone suffit. Pour qu’un document soit reproduit dans le livre, envoyez-en un scan de bonne qualité (300 dpi ou plus).</p>
       <div class="or-depot"><button type="button" class="btn btn-1" data-deposer="document">Ajouter des documents</button><span class="note-ok ch-depot-etat" role="status"></span></div>
       <ul class="or-depots">${depots.map(d => `<li><span>${esc(d.nom)}</span><small>${esc({couverture: 'pour la couverture', quatrieme: 'pour la quatrième', document: 'document', photo: 'photo'}[d.usage] || '')}${d.complet ? '' : ' · envoi incomplet'}</small><button type="button" class="btn-lien" data-suppr-depot="${esc(d.id)}" aria-label="Retirer ${esc(d.nom)}">Retirer</button></li>`).join('')}</ul>`;
-    if (nom === 'creuser') return `<p class="aide">Un ancêtre, un lieu, une légende ou une question qui vous tient à cœur : nous y consacrons du temps de recherche avant le bon à tirer.${opt.livre ? ' Pour une question sur une page précise, laissez plutôt un commentaire « À creuser » sur cette page.' : ''}</p>
+    if (nom === 'creuser') return `<p class="aide">Un ancêtre, un lieu, une légende ou une question qui vous tient à cœur : nous y consacrons du temps de recherche avant la prochaine version du livre.${opt.livre ? ' Pour une question sur une page précise, laissez plutôt un commentaire « À creuser » sur cette page.' : ''}</p>
       <label class="cache-visuel" for="ch-cre">À creuser</label><textarea id="ch-cre" data-champ="creuser" rows="4" maxlength="7900" placeholder="Par exemple : on dit que l’arrière-grand-père a été blessé à Verdun, est-ce vrai ?">${esc(choix.creuser)}</textarea>`;
     return '';
   };
+  // 24/12/2026 (ticket 0032, Laurent : « ok ») : la famille du conjoint, au choix du client. Une case, jamais cochée d'avance, toujours
+  // visible (pas de volet à ouvrir) ; rien ne s'affiche quand HQ n'a pas donné de prénom (P.conjoint, conjoint.py). Au premier jet
+  // seulement, jamais au bon à tirer : elle demande une recherche, et la version suivante attend son résultat (retours_auto.py).
+  const annexe = () => !(P.conjoint && P.conjoint.prenom) || (meta.livre || {}).etape !== 'premier_jet' ? '' : `<section class="ch-bloc" data-bloc="annexe"><div class="ch-fixe">
+    <div class="ch-fixe-t"><label class="ch-cocher"><input type="checkbox" id="ch-annexe" aria-describedby="aide-annexe" ${choix.annexe_conjoint === true ? 'checked' : ''}><span class="ch-t">Ajouter la famille ${esc(P.conjoint.de || 'de ' + P.conjoint.prenom)}</span></label><span class="ch-ok" role="status"></span></div>
+    <p class="aide" id="aide-annexe">À la fin du livre : son arbre, jusqu’à trois générations, et une page de récit.</p>
+    <div class="ch-suite" ${choix.annexe_conjoint === true ? '' : 'hidden'}><label class="etiq" for="ch-annexe-note">Ses parents et grands-parents, si vous les connaissez</label>
+      <textarea id="ch-annexe-note" data-champ="annexe_conjoint_note" rows="3" maxlength="1900" placeholder="Noms, dates, lieux : c’est notre point de départ.">${esc(choix.annexe_conjoint_note)}</textarea>
+      <p class="petit">Nous cherchons d’abord : la prochaine version du livre peut attendre jusqu’à dix jours.</p></div></div></section>`;
   // Un bloc repliable : son nom, ce qui est choisi, l'état de l'enregistrement, puis le corps.
-  C.bloc = (nom, o = {}) => `<section class="ch-bloc${o.situ ? ' ch-situ' : ''}" data-bloc="${nom}" data-auto><details ${o.ouvert ? 'open' : ''}>
+  C.bloc = (nom, o = {}) => nom === 'annexe' ? annexe() : `<section class="ch-bloc${o.situ ? ' ch-situ' : ''}" data-bloc="${nom}" data-auto><details ${o.ouvert ? 'open' : ''}>
     <summary><span class="ch-t">${esc(o.titre || NOMS_CHOIX[nom])}</span><span class="ch-val${C.repondu(nom) ? ' fait' : ''}">${esc(C.valeur(nom))}</span><span class="ch-ok" role="status"></span><span class="ch-plie" aria-hidden="true"></span></summary>
     <div class="ch-corps">${o.situ ? `<p class="ch-ici">${esc(o.situ)}</p>` : ''}<div class="ch-int">${corps(nom)}</div></div></details></section>`;
 
@@ -149,7 +159,9 @@ export async function chargerChoix(meta, S, U, opt = {}) {
     const dc = docDe('couverture'), dq = docDe('quatrieme');
     if (dc) x.couverture_doc = String(dc.id).slice(0, 290);
     if (dq) x.quatrieme_doc = String(dq.id).slice(0, 290);
-    if ('annexe_conjoint' in choix) x.annexe_conjoint = choix.annexe_conjoint;
+    // la famille du conjoint : vrai ou faux une fois la case touchée ; le texte ne part que s'il est rempli, et reste si l'on décoche
+    if ('annexe_conjoint' in choix) x.annexe_conjoint = choix.annexe_conjoint === true;
+    if (choix.annexe_conjoint_note.trim()) x.annexe_conjoint_note = choix.annexe_conjoint_note.slice(0, 1900);
     return x;
   };
   let file = Promise.resolve(), minuteur = null, enAttente = null;
@@ -217,6 +229,7 @@ export async function chargerChoix(meta, S, U, opt = {}) {
         majValeur(nom); prevenir(n); C.sauver(nom).catch(() => {});
       } else if (t.matches('.or-images input[type=checkbox]')) { choix.images = t.checked ? [...new Set([...choix.images, t.value])] : choix.images.filter(i => i !== t.value); majValeur(nom); C.sauver(nom).catch(() => {}); }
       else if (t.id === 'ch-prive') { choix.usage_prive = t.checked; C.sauver(nom).catch(() => {}); }
+      else if (t.id === 'ch-annexe') { choix.annexe_conjoint = t.checked; const s = el.querySelector('[data-bloc="annexe"] .ch-suite'); if (s) s.hidden = !t.checked; prevenir('annexe_conjoint'); C.sauver(nom).catch(() => {}); }
     });
     el.addEventListener('input', e => {
       const t = e.target, nom = blocDe(t); if (!nom) return;
@@ -259,7 +272,7 @@ export async function blocRecus(meta, S, U) {
   const [cs, ds] = await Promise.all([S.tousChoix(meta.id).catch(() => []), S.mesDepots(meta.id, null).catch(() => [])]);
   const recus = cs.filter(c => c.email !== U.email);
   const ligne = (lib, v) => v ? `\n${lib} : ${esc(v)}` : '';
-  return `<details class="or-recus" ${recus.length ? 'open' : ''}><summary>Choix reçus des clients (${recus.length}) · documents déposés (${ds.length})</summary>${recus.map(c => `<div class="note"><b>${esc(c.email)}</b> · titre ${esc(c.titre || '?')} · style ${esc(c.theme || '?')} · couverture ${esc(c.couverture || '?')}${c.couverture_doc ? ` (${esc(c.couverture_doc)})` : ''} · quatrième ${esc(c.quatrieme || '?')}${c.quatrieme_doc ? ` (${esc(c.quatrieme_doc)})` : ''} · ${(c.images || []).length} image(s)${c.usage_prive ? ' (usage privé confirmé)' : ''}${ligne('Idée pour la couverture', c.couverture_note)}${ligne('Idée pour la quatrième', c.quatrieme_note)}${ligne('Mot d’ouverture', c.mot)}${ligne('Ambiance', c.ambiance)}${ligne('À creuser', c.creuser)}</div>`).join('')}${ds.map(d => `<p class="petit">${esc(d.auteur)} : ${esc(d.nom)} (${esc(d.usage)})${d.complet ? '' : ' · incomplet'}</p>`).join('')}<p class="petit">HQ range les documents dans le dossier de la commande. Vous voyez les blocs comme le client ; vos propres choix ne comptent que si vous êtes lecteur du livre.</p></details>`;
+  return `<details class="or-recus" ${recus.length ? 'open' : ''}><summary>Choix reçus des clients (${recus.length}) · documents déposés (${ds.length})</summary>${recus.map(c => `<div class="note"><b>${esc(c.email)}</b> · titre ${esc(c.titre || '?')} · style ${esc(c.theme || '?')} · couverture ${esc(c.couverture || '?')}${c.couverture_doc ? ` (${esc(c.couverture_doc)})` : ''} · quatrième ${esc(c.quatrieme || '?')}${c.quatrieme_doc ? ` (${esc(c.quatrieme_doc)})` : ''} · ${(c.images || []).length} image(s)${c.usage_prive ? ' (usage privé confirmé)' : ''}${ligne('Idée pour la couverture', c.couverture_note)}${ligne('Idée pour la quatrième', c.quatrieme_note)}${ligne('Mot d’ouverture', c.mot)}${ligne('Ambiance', c.ambiance)}${ligne('À creuser', c.creuser)}${ligne('Famille du conjoint', c.annexe_conjoint === true ? 'demandée' + (c.annexe_conjoint_note ? ' ; ' + c.annexe_conjoint_note : '') : '')}</div>`).join('')}${ds.map(d => `<p class="petit">${esc(d.auteur)} : ${esc(d.nom)} (${esc(d.usage)})${d.complet ? '' : ' · incomplet'}</p>`).join('')}<p class="petit">HQ range les documents dans le dossier de la commande. Vous voyez les blocs comme le client ; vos propres choix ne comptent que si vous êtes lecteur du livre.</p></details>`;
 }
 
 // « Mon livre » quand le livre n'a pas encore de pages : les choix à la suite, sans le livre.

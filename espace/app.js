@@ -19,7 +19,7 @@ const frise = m => { const L = m.livre || {}, E = m.exemplaires || [];
   return `<ol class="frise" aria-label="Où en est votre livre">${et.map((t, i) => `<li class="${i + 1 < n ? 'fait' : i + 1 === n ? 'ici' : ''}"${i + 1 === n ? ' aria-current="step"' : ''}><span>${t}</span></li>`).join('')}</ol>`; };
 const LIEN_EXEMPLAIRES = 'https://buy.stripe.com/fZueVegCLf0a8RG1UFgYU01';
 const blocExemplaires = m => { const E = m.exemplaires || [];
-  return `<div class="exemplaires"><p><b>Exemplaires reliés</b> : commandez autant d’exemplaires que vous voulez, pour toute la famille. 39 € l’exemplaire, livraison en France comprise, en deux à trois semaines. Les exemplaires d’une même commande partent à la même adresse : pour en envoyer directement à plusieurs proches, passez une commande par adresse.</p>
+  return `<div class="exemplaires"><p><b>Exemplaires reliés</b> : commandez autant d’exemplaires que vous voulez, pour toute la famille. 39 € l’exemplaire, livraison en France métropolitaine comprise, en deux à trois semaines. Les exemplaires d’une même commande partent à la même adresse : pour en envoyer directement à plusieurs proches, passez une commande par adresse.</p>
     <button class="btn btn-1" data-exemplaires="${esc(m.id)}">Commander des exemplaires</button>
     ${E.length ? `<ul class="ex-liste">${E.map(e => `<li>${esc(dateFr(e.quand))} : ${e.quantite} exemplaire${e.quantite > 1 ? 's' : ''} pour ${esc(e.ville || '?')}, ${esc(e.statut)}${(e.suivi || []).map(u => ` · <a href="${esc(u)}" target="_blank" rel="noopener">suivre le colis</a>`).join('')}</li>`).join('')}</ul>` : ''}</div>`; };
 const DEV = params.get('dev');   // ?dev=client ou ?dev=admin : données locales (./dev/arbres), sans Firebase
@@ -198,7 +198,7 @@ async function sourceDev() {   // données locales pour essayer l'interface sans
   }
   const comptes = {};
   for (const a of idx.arbres) for (const e of a.lecteurs || []) (comptes[e] = comptes[e] || {arbres: []}).arbres.push(a.id);
-  const user = DEV === 'admin' ? {email: 'laurentjolie@gmail.com', admin: true} : {email: 'client@exemple.fr', admin: false};
+  const user = DEV === 'admin' ? {email: 'laurentjolie@gmail.com', admin: true} : {email: (idx.arbres.find(a => a.livre && (a.lecteurs || []).length) || {lecteurs: []}).lecteurs[0] || 'client@exemple.fr', admin: false};
   // 02/12/2026 (audit UX) : « &cas=lien » ouvre la page du lien d'accès reçu par e-mail, « &cas=lien,lien-expire » un lien périmé ;
   // « &cas=pdf » un PDF d'essai d'un seul morceau (dev/pdf) ; le partage de l'arbre marche aussi en local.
   if (CAS.includes('pdf')) for (const a of idx.arbres) if (a.livre) a.livre.pdf = {nom: 'livre-essai.pdf', taille: 600, morceaux: 1};
@@ -263,6 +263,7 @@ async function sourceDev() {   // données locales pour essayer l'interface sans
 function ecranConnexion(erreur = '', valeur = lire('vr-email') || '') {
   document.title = 'Votre espace · Vos Racines';
   $app.innerHTML = `<main class="porte"><div class="carte-porte">${LOGO}
+    ${params.get('abonnement') === 'merci' ? '<p class="note-ok" role="status">Merci, votre abonnement est enregistré. Notre archiviste vous écrit par e-mail pour la suite.</p>' : ''}
     <h1>Votre espace Vos Racines</h1>
     <p class="sous">Retrouvez ici l’arbre de votre famille et votre livre.</p>
     <form novalidate>
@@ -554,7 +555,7 @@ async function accueil() {
       <p class="maj">Mis à jour le ${esc(dateFr(m.maj))}</p></article>`).join('')}</div>`
     : c.inscription ? `<p><b>Votre inscription est confirmée.</b> Notre archiviste vous écrit par e-mail pour rassembler ce que vous savez de la famille. Votre arbre généalogique apparaîtra ici dès qu’il comptera une dizaine d’ancêtres.</p><p>Une question ? <a href="mailto:${CONTACT}">${CONTACT}</a></p>`
     : `<p>Votre arbre n’est pas encore en ligne. Nous vous écrirons dès qu’il le sera. Une question ? <a href="mailto:${CONTACT}">${CONTACT}</a></p>`}
-    ${metas.length ? `<p class="mot-fin">Un souvenir, une photo, une question ? Écrivez-nous à <a href="mailto:${CONTACT}">${CONTACT}</a> : nous lisons tout, et nous vous répondons nous-mêmes.</p>` : ''}</main>`;
+    ${metas.length ? `<p class="mot-fin">Un souvenir, une photo, une question ? Écrivez-nous à <a href="mailto:${CONTACT}">${CONTACT}</a> : nous lisons tout et nous vous répondons.</p>` : ''}</main>`;
   brancherBarre();
   $app.querySelectorAll('[data-o]').forEach(b => b.onclick = () => ouvrirArbre(b.dataset.o, 'client'));
   $app.querySelectorAll('[data-actes]').forEach(b => b.onclick = () => dossierActes(metas.find(m => m.id === b.dataset.actes)));
@@ -583,7 +584,7 @@ async function pagePartage(meta) {
         <div class="rangee pt-envoi">${navigator.share ? '<button class="btn btn-1" id="pt-partager">Envoyer…</button>' : ''}<a class="btn${navigator.share ? '' : ' btn-1'}" id="pt-mail" href="mailto:?subject=${encodeURIComponent(`L’arbre généalogique : ${meta.titre || ''}`)}&body=${encodeURIComponent(`Bonjour,\n\nVoici l’arbre généalogique de notre famille, préparé par Vos Racines. Pouvez-vous jeter un œil aux premières générations et me dire si vous voyez une erreur ?\n\n${lienDe(nouveau)}\n\nLe lien est valable 30 jours, sans compte à créer.`)}">Envoyer par e-mail</a><button class="btn" id="pt-copier">Copier le lien</button></div></div>` : ''}
       <div class="rangee"><button class="btn${nouveau || liste.length ? '' : ' btn-1'}" id="pt-creer">${nouveau || liste.length ? 'Créer un autre lien' : 'Créer un lien de partage'}</button><button class="btn" id="pt-retour">Retour à mes livres</button></div>
       <h2>Un carton à imprimer</h2>
-      <p>Pour ceux qui préfèrent le papier : une feuille A4 à imprimer et plier en deux, avec un code à scanner qui ouvre l’arbre sur le téléphone. À glisser dans une enveloppe, ou sous le sapin. Le lien du carton reste valable un an.</p>
+      <p>Pour ceux qui préfèrent le papier : une feuille A4 à imprimer et plier en deux, avec un code à scanner qui ouvre l’arbre sur le téléphone. À glisser dans une enveloppe. Le lien du carton reste valable un an.</p>
       <div class="rangee"><button class="btn" id="pt-carton">Préparer le carton</button></div>
       ${liste.length ? `<h2>Liens en cours</h2><ul class="pt-liste">${liste.map(x => `<li><code>…${esc(x.j.slice(-6))}</code> · valable jusqu’au ${esc(dateFr(x.expire.toDate()))} <button class="btn" data-copier="${esc(x.j)}">Copier</button> <button class="btn" data-arreter="${esc(x.j)}">Arrêter ce partage</button></li>`).join('')}</ul>` : ''}</main>`;
     brancherBarre();

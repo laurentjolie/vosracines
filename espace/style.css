@@ -878,6 +878,11 @@ details[open]>summary .ch-plie::after{content:"Refermer ▴"}
 .ch-fixe{padding:14px 18px 16px}
 .ch-fixe-t{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;margin-bottom:4px}
 .ch-fixe p{margin:0 0 10px;max-width:760px}
+/* 24/12/2026 (ticket 0032) : une case à cocher à la place du volet, pour les annexes au choix */
+.ch-cocher{display:flex;gap:12px;align-items:center;min-height:44px;cursor:pointer}
+.ch-cocher input{flex:none;width:24px;height:24px;margin:0;accent-color:var(--accent)}
+.ch-fixe .ch-suite{margin-top:14px}
+.ch-suite textarea{width:100%;font:17px/1.45 var(--f-ui);border:1.5px solid var(--line-strong);border-radius:8px;padding:10px;background:#fff;resize:vertical;color:var(--ink)}
 .ch-pile{margin-top:18px}
 .ch-pied{margin-top:16px}
 .rl-amont .or-recus{background:var(--paper);border:1px dashed var(--line-strong);border-radius:12px;padding:10px 14px;margin:0 0 12px;font-size:15px}
