@@ -14,13 +14,20 @@ header a{text-decoration:none;font-size:22px}
 </style><script src="mesure.js?v=1" defer></script>
 </head><body><div class="w"><header><a href="index.html">← Vos Racines</a></header><p class="rub">Commande enregistrée</p><h1>Merci.</h1>
 <p id="m1">Notre archiviste vous écrit très vite, depuis <b>archiviste@vosracines.fr</b>. Tout se passe ensuite par mail : il vous demande ce que vous savez de la famille, même en partie, et nous commençons à chercher dans les archives dès le premier point de départ.</p>
-<p class="soft">Pensez à regarder dans vos indésirables si rien n'arrive, et ajoutez archiviste@vosracines.fr à vos contacts.</p>
+<p id="m2">L'arbre généalogique s'ouvrira dans <a href="espace/">votre espace</a>, avec l'adresse e-mail de votre commande, dès qu'il comptera une dizaine d'ancêtres. Nous vous écrirons ce jour-là.</p>
+<p class="soft">Pensez à regarder dans vos indésirables si rien n'arrive, et ajoutez <span id="adr">archiviste@vosracines.fr</span> à vos contacts.</p>
 <p class="soft" style="margin-top:32px">Une question ? Répondez simplement au mail de l'archiviste, ou écrivez à contact@vosracines.fr.</p>
 </div>
 <script>
 (function(){var c=null;try{c=JSON.parse(localStorage.getItem('vr_commande')||'null');}catch(_){}
  if(!c||Date.now()-c.t>6*3600*1000)return;
  var m=document.getElementById('m1');
+ // 25/12/2026 : un cadeau part de la boîte Gmail de l'archiviste (archiviste.py, boite) ; la page annonçait archiviste@vosracines.fr
+ if(c.p==='offrir')document.getElementById('adr').textContent='cherchonsvosracines@gmail.com';
+ // achat depuis l'arbre gratuit (espace) : l'arbre est déjà ouvert et la famille déjà connue, le texte des nouvelles commandes ne va pas
+ if(c.g){m.textContent='Merci pour votre commande. Les recherches reprennent dans les archives, et notre archiviste vous le confirme par mail dans quelques minutes.';
+  document.getElementById('m2').innerHTML='L\'arbre généalogique reste ouvert dans <a href="espace/">votre espace</a> et continue de grandir.';return;}
+ if(c.p==='offrir'){m.innerHTML='Notre archiviste vous écrit très vite, à vous et à personne d\'autre, depuis <b>cherchonsvosracines@gmail.com</b>. Tout se passe ensuite par mail : il vous demande à qui vous offrez le livre et ce que vous savez de sa famille, même en partie. La surprise reste entière.';return;}
  if(c.p==='carte'&&c.e){m.textContent='Notre archiviste écrit très vite à '+(c.n||'la personne')+' ('+c.e+'), sans lui dévoiler la nature du cadeau, pour lui poser quelques questions sur sa famille. Vous serez tenu au courant par mail.';}
  else if(c.q==='dest'&&c.e){m.textContent='Notre archiviste écrit très vite à '+(c.n||'la personne qui reçoit le livre')+' ('+c.e+') pour construire son livre avec elle, par mail. Vous serez en copie de ses messages ; vous n\'avez rien d\'autre à faire.';}
 })();

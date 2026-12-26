@@ -215,7 +215,7 @@ async function sourceDev() {   // données locales pour essayer l'interface sans
   // 02/12/2026 (audit UX) : « &cas=lien » ouvre la page du lien d'accès reçu par e-mail, « &cas=lien,lien-expire » un lien périmé ;
   // « &cas=pdf » un PDF d'essai d'un seul morceau (dev/pdf) ; le partage de l'arbre marche aussi en local.
   if (CAS.includes('pdf')) for (const a of idx.arbres) if (a.livre) a.livre.pdf = {nom: 'livre-essai.pdf', taille: 600, morceaux: 1};
-  let connecte = lire('vr-dev-sortie') || CAS.includes('lien') ? null : user, rappel = null, lienPris = false;
+  let connecte = lire('vr-dev-sortie') || (CAS.includes('lien') && !CAS.includes('session')) ? null : user, rappel = null, lienPris = false;
   if (CAS.includes('lecteur')) for (const a of idx.arbres) a.lecteurs = [...(a.lecteurs || []), user.email];
   const majMeta = (id, x) => { const a = idx.arbres.find(y => y.id === id); if (a) Object.assign(a, x); devMeta[id] = {...(devMeta[id] || {}), ...x}; devGarder(); };
   const partages = (() => { try { return JSON.parse(sessionStorage.getItem(CLE_DEV + '-partages') || '[]'); } catch (e) { return []; } })();
@@ -223,13 +223,14 @@ async function sourceDev() {   // données locales pour essayer l'interface sans
   return {
     onUtilisateur: cb => { rappel = cb; cb(connecte); },
     demanderLien: async () => {}, inscrire: async () => {}, estLien: () => CAS.includes('lien') && !lienPris,
-    entrerParLien: async () => { if (CAS.includes('lien-expire')) throw Object.assign(new Error('lien expiré'), {code: 'auth/invalid-action-code'}); lienPris = true; connecte = user; ecrire('vr-dev-sortie', null); setTimeout(() => rappel && rappel(user), 0); },
+    entrerParLien: async () => { if (CAS.includes('lien-expire')) throw Object.assign(new Error('lien expiré'), {code: 'auth/invalid-action-code'}); lienPris = true; const memeSession = connecte === user; connecte = user; ecrire('vr-dev-sortie', null); if (!memeSession) setTimeout(() => rappel && rappel(user), 0); },
     partager: async (meta, jours = 30, pour = '') => { const j = 'essai' + Math.random().toString(36).slice(2, 8); partages.push({j, arbre: meta.id, pour, ouvertures: [], cree: Date.now(), expire: Date.now() + jours * 864e5}); garderPartages(); return j; },
     mesPartages: async id => partages.filter(x => x.arbre === id).map(x => ({...x, ouvertures: (x.ouvertures || []).map(t => new Date(t)), cree: {toDate: () => new Date(x.cree)}, expire: {toDate: () => new Date(x.expire)}})),
     ouvertPartage: async j => { const x = partages.find(y => y.j === j); if (x) { (x.ouvertures = x.ouvertures || []).push(Date.now()); garderPartages(); } },
     arreterPartage: async j => { const k = partages.findIndex(x => x.j === j); if (k >= 0) partages.splice(k, 1); garderPartages(); },
     partage: async j => { if (j === 'expire') return null; const a = idx.arbres[0]; return {...allege(await (await fetch(`dev/arbres/${a.id}.client.json`)).json()), titre: a.titre, sous_titre: a.sous_titre, expire: new Date(Date.now() + 30 * 864e5), racine: '@1'}; },
-    compte: async e => comptes[e] || {arbres: []},
+    compte: async e => ({...(comptes[e] || {arbres: []}), ...(CAS.includes('prenom-long') ? {prenom: 'Marie-Emmanuelle'} : {}), ...(CAS.includes('a-confirmer') ? {inscription: {pourqui: 'moi'}} : {}),
+      ...(CAS.includes('achat') ? {lien_livre: Object.fromEntries(idx.arbres.map(a => [a.id, 'https://buy.stripe.com/essai']))} : {})}),   // « &cas=achat » : bouton d'achat
     meta: async id => idx.arbres.find(a => a.id === id),
     tousArbres: async () => idx.arbres,
     arbre: async (id, v) => ({...(await (await fetch(`dev/arbres/${id}.${v}.json`)).json()), racine: '@1'}),
@@ -288,9 +289,11 @@ function ecranConnexion(erreur = '', valeur = lire('vr-email') || '') {
       <button class="btn btn-1" type="submit">Recevoir mon lien d’accès</button>
     </form>
     <p class="petit" style="margin-top:12px">Pas de mot de passe à retenir. Nous vous envoyons un e-mail avec un bouton ; il suffit de cliquer dessus pour entrer.</p>
+    <div class="pied-porte">Pas encore client ? <a href="#inscription" id="vers-inscription">Commencer gratuitement</a></div>
     <div class="pied-porte">Une difficulté ? Écrivez-nous à <a href="mailto:${CONTACT}">${CONTACT}</a>, nous vous répondons rapidement.</div>
   </div></main>`;
   const f = $app.querySelector('form'), inp = $app.querySelector('#email');
+  $app.querySelector('#vers-inscription').onclick = e => { e.preventDefault(); history.replaceState(history.state, '', '#inscription'); ecranInscription(); };   // 25/12/2026
   if (!valeur) inp.focus();
   f.addEventListener('submit', async e => {
     e.preventDefault();
@@ -374,6 +377,8 @@ function ecranEnvoye(email, inscription = false, renvoye = false) {
     catch (err) { console.warn(err); m.textContent = 'Ce lien a expiré ou a déjà servi. Demandez-en un nouveau.'; }
   });
 }
+// 26/12/2026 : ouvre l'espace après le clic, si la session est déjà celle de cette adresse : Firebase ne prévient pas quand la même personne se reconnecte.
+let quitterLien = () => {};
 function ecranEntrer(erreur = '', saisir = false, valeur = '') {   // page ouverte depuis l'e-mail : on ne consomme le lien qu'au clic (les antivirus « visitent » les liens)
   // 02/11/2026 : l'adresse retenue sur cet appareil peut être fausse (faute de frappe, autre personne, autre demande) :
   // on peut toujours la changer, et un refus repasse à la saisie au lieu de reproposer la même adresse.
@@ -395,10 +400,13 @@ function ecranEntrer(erreur = '', saisir = false, valeur = '') {   // page ouver
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return ecranEntrer('Cette adresse ne semble pas complète : vérifiez qu’elle contient bien un @ et un point, par exemple marie.dupont@orange.fr.', true, email);
     try {
       await S.entrerParLien(email); ecrire('vr-email', email);
-      history.replaceState(null, '', location.pathname);
+      history.replaceState(null, '', location.pathname); quitterLien(email);
     } catch (err) {
       const c = String(err && err.code || '');
       if (/invalid-email/.test(c)) { ecrire('vr-email', null); return ecranEntrer(`Ce lien a été envoyé à une autre adresse que ${email}. Indiquez l’adresse qui a reçu l’e-mail.`, true); }
+      // 26/12/2026 : un vieux lien ne ferme pas la porte à qui est déjà connecté, sauf s'il devait confirmer une inscription
+      if (U && U.email === email) { const k = await S.compte(email).catch(() => ({}));
+        if (!k.inscription || k.inscription_traitee) { history.replaceState(null, '', location.pathname); return quitterLien(email); } }
       ecranExpire(email);
     }
   });
@@ -478,7 +486,7 @@ const ICONE_ARBRE = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden
 function barre(titre = '', selecteur = '', bascule = '') {
   const prenom = U.prenom || '';
   return `<header class="barre">${LOGO}<div class="titre-livre">${esc(titre)}</div>${selecteur}${bascule}
-    <div class="menu-compte"><button aria-expanded="false" aria-haspopup="true">${prenom ? 'Bonjour ' + esc(prenom) : 'Mon compte'} ▾</button>
+    <div class="menu-compte" style="min-width:0"><button style="display:flex;align-items:center;gap:.3em;max-width:100%" aria-expanded="false" aria-haspopup="true"><span style="overflow:hidden;text-overflow:ellipsis">${prenom ? 'Bonjour ' + esc(prenom) : 'Mon compte'}</span> ▾</button>
     <ul hidden>
 ${U.admin ? `<li><button data-m="admin">Administration</button></li>
       <li><button data-m="moi">Mon espace client</button></li>
@@ -519,6 +527,19 @@ function brancherBarre() {
   const sel = $app.querySelector('#choix-arbre');
   if (sel) sel.onchange = () => ouvrirArbre(sel.value, sel.selectedOptions[0].dataset.v);
 }
+// 25/12/2026 : l'arbre gratuit est ouvert, la personne veut le livre : le bouton est là, plus seulement dans le mail. Le lien vient de HQ
+// (comptes/<adresse>.lien_livre.<arbre>, comptes_clients.py) ; il rattache le paiement à l'arbre déjà commencé et disparaît une fois payé.
+// 26/12/2026 : HQ ne voit le paiement qu'au bout de quelques minutes, une heure au pire. Au retour de la page Merci, le bouton de cet arbre se
+// cache donc tout de suite, 24 heures : personne ne doit payer deux fois.
+const lireJson = k => { try { return JSON.parse(lire(k) || 'null') || {}; } catch (e) { return {}; } };
+const vientDeMerci = () => { try { const r = new URL(document.referrer); return r.origin === location.origin && /\/merci(\.html)?$/.test(r.pathname); } catch (e) { return false; } };
+{ const c = lireJson('vr_commande'); if (c.g && c.a && vientDeMerci()) ecrire('vr_paye', JSON.stringify({a: c.a, t: c.t})); }
+const vientDePayer = id => { const p = lireJson('vr_paye'); return p.a === id && Date.now() - p.t < 864e5; };
+const lienAchat = (cpt, id) => { const u = ((cpt && cpt.lien_livre) || {})[id]; return /^https:\/\/buy\.stripe\.com\//.test(u || '') && !vientDePayer(id) ? u : ''; };
+function brancherAchat(cpt) {   // la page Merci lit vr_commande : la bonne adresse, et pas le texte d'une nouvelle commande
+  const p = ((cpt && cpt.inscription) || {}).pourqui === 'offrir' ? 'offrir' : 'moi';
+  $app.querySelectorAll('[data-achat]').forEach(a => a.addEventListener('click', () => ecrire('vr_commande', JSON.stringify({t: Date.now(), p, g: 1, a: a.dataset.achat}))));
+}
 async function accueil() {
   if (U.admin && !vuComme) { U.prenom = U.prenom || 'Laurent'; return pageAdmin('accueil'); }
   const email = vuComme || U.email;
@@ -542,14 +563,16 @@ async function accueil() {
   const aFaire = m => { const L = m.livre || {}; return pagesLivre(m) && ((L.etape === 'bat' && !m.validation) || L.etape === 'premier_jet'); };
   const boutons = m => {
     const princ = pdfPret(m) ? 'pdf' : accesLivre(m) && aFaire(m) ? 'livre' : 'arbre';
+    const achat = accesLivre(m) ? '' : lienAchat(c, m.id);
     const b = {
+      achat: achat ? `<a class="btn btn-2" data-achat="${esc(m.id)}" href="${esc(achat)}">Continuer et écrire le livre, 49 €</a>` : '',
       arbre: `<button class="btn ${princ === 'arbre' ? 'btn-1' : ''}" data-o="${esc(m.id)}">Ouvrir l’arbre généalogique</button>`,
       livre: accesLivre(m) ? `<button class="btn ${princ === 'livre' ? 'btn-1' : 'btn-2'}" data-livre="${esc(m.id)}">${ICONE_LIVRE}${libLivre(m)}</button>` : '',
       feuil: pdfPret(m) && m.livre.pages > 0 ? `<button class="btn btn-1" data-feuil="${esc(m.id)}">${ICONE_LIVRE}Feuilleter mon livre</button>` : '',   // 03/12 : fusion avec l'audit UX
       pdf: pdfPret(m) ? `<button class="btn ${pdfPret(m) && m.livre.pages > 0 ? '' : 'btn-1'}" data-pdf="${esc(m.id)}">Télécharger le livre (PDF)</button>` : '',
       partager: !vuComme ? `<button class="btn" data-partager="${esc(m.id)}">Partager l’arbre</button>` : '',
       actes: m.n_actes > 0 ? `<button class="btn" data-actes="${esc(m.id)}">Dossier des actes (${m.n_actes})</button>` : ''};   // 18/12/2026 : actes reçus par mail
-    return (princ === 'livre' ? ['livre', 'arbre', 'actes', 'partager'] : princ === 'pdf' ? ['feuil', 'pdf', 'livre', 'arbre', 'actes', 'partager'] : ['arbre', 'livre', 'actes', 'partager']).map(k => b[k]).join('');
+    return (princ === 'livre' ? ['livre', 'arbre', 'actes', 'partager'] : princ === 'pdf' ? ['feuil', 'pdf', 'livre', 'arbre', 'actes', 'partager'] : ['arbre', 'achat', 'livre', 'actes', 'partager']).map(k => b[k]).join('');
   };
   if (metas.length === 1 && !vuComme && !accesLivre(metas[0]) && !pdfPret(metas[0]) && !(metas[0].n_actes > 0)) return ouvrirArbre(metas[0].id, 'client');
   marquer({p: 'accueil'});
@@ -572,6 +595,7 @@ async function accueil() {
     ${metas.length ? `<p class="mot-fin">Un souvenir, une photo, une question ? Écrivez-nous à <a href="mailto:${CONTACT}">${CONTACT}</a> : nous lisons tout et nous vous répondons.</p>` : ''}</main>`;
   brancherBarre();
   $app.querySelectorAll('[data-o]').forEach(b => b.onclick = () => ouvrirArbre(b.dataset.o, 'client'));
+  brancherAchat(c);
   $app.querySelectorAll('[data-actes]').forEach(b => b.onclick = () => dossierActes(metas.find(m => m.id === b.dataset.actes)));
   $app.querySelectorAll('[data-livre]').forEach(b => b.onclick = () => livre(metas.find(m => m.id === b.dataset.livre), false));
   $app.querySelectorAll('[data-pdf]').forEach(b => b.onclick = () => telechargerPdf(metas.find(m => m.id === b.dataset.pdf), S, b));
@@ -730,8 +754,11 @@ async function ouvrirArbre(id, version) {
   }
   const m = await S.meta(id).catch(() => null), livreOk = accesLivre(m);
   const libLivre = 'Mon livre';
-  $app.innerHTML = barre(d.titre, sel, livreOk ? `<button class="btn bascule" data-bascule title="Ouvrir mon livre">${ICONE_LIVRE}<span class="lib-long">${libLivre}</span><span class="lib-court">${libLivre}</span></button>` : '') + '<div id="arbre"></div>';
+  const cpt = livreOk || (U.admin && !vuComme) ? null : await S.compte(vuComme || U.email).catch(() => null), achat = lienAchat(cpt, id);
+  $app.innerHTML = barre(d.titre, sel, livreOk ? `<button class="btn bascule" data-bascule title="Ouvrir mon livre">${ICONE_LIVRE}<span class="lib-long">${libLivre}</span><span class="lib-court">${libLivre}</span></button>`
+    : achat ? `<a class="btn btn-1 bascule" data-achat="${esc(id)}" href="${esc(achat)}"><span class="lib-long">Continuer et écrire le livre, 49 €</span><span class="lib-court">Le livre, 49 €</span></a>` : '') + '<div id="arbre"></div>';
   brancherBarre();
+  brancherAchat(cpt);
   if (livreOk) $app.querySelector('[data-bascule]').onclick = async () => {
     if (m.livre && m.livre.etape === 'bat' && !('validation' in m)) m.validation = await S.validation(id).catch(() => null);
     relecture(m, U.admin && !vuComme);
@@ -1200,6 +1227,7 @@ async function pageAdmin(onglet) {
     };
   }
   if (params.get('partage')) return ouvrirPartage(params.get('partage'));
+  quitterLien = email => { if (U && U.email === email) { premier = false; accueil(); } };
   if (S.estLien()) { ecranEntrer(); }
   let premier = true;
   S.onUtilisateur(u => {
@@ -1213,6 +1241,7 @@ async function pageAdmin(onglet) {
       });
     } catch (e) {}
     if (!u) { if (!S.estLien()) (location.hash === '#inscription' ? ecranInscription() : ecranConnexion()); return; }
+    if (S.estLien()) return;   // 26/12/2026 : session déjà ouverte, mais la page vient d'un mail : on attend le clic, qui confirme l'inscription
     if (premier) { premier = false; const st = history.state; if (st && st.p && st.p !== 'accueil' && !S.estLien()) restaurer(st); else accueil(); }
     else if (!arbreActif) accueil();
   });
