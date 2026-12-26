@@ -135,7 +135,9 @@ async function sourceFirebase() {
     // 02/11 : suivi de l'archiviste (administrateur)
     // 02/11/2026 (audit UX, G5) : chaque dossier garde l'heure de sa dernière écriture par HQ (champ maj du document)
     // 09/11/2026 (retour de Benjamin) : partage de l'arbre par un lien, sans compte, sans le livre ni les actes
-    partager: async (meta, jours = 30) => {
+    // 26/12/2026 (Laurent, ok) : « Pour qui ? », facultatif, rangé dans une fiche que seul l'auteur du lien peut lire (partages/{j}/prive/note),
+    // et les ouvertures du lien (partages/{j}/ouvertures) : l'heure seulement, rien sur la personne qui l'ouvre.
+    partager: async (meta, jours = 30, pour = '') => {
       const a = new Uint8Array(18); crypto.getRandomValues(a);
       const j = Array.from(a, x => x.toString(16).padStart(2, '0')).join('');
       const qs = await fb.getDocs(fb.collection(db, 'arbres', meta.id, 'client'));
@@ -144,12 +146,23 @@ async function sourceFirebase() {
       await fb.setDoc(fb.doc(db, 'partages', j), {arbre: meta.id, par: U.email, titre: meta.titre || '', sous_titre: meta.sous_titre || '', cree: fb.serverTimestamp(),
         expire: new Date(Date.now() + jours * 86400000), morceaux: morceaux.length});
       for (const [k, x] of morceaux.entries()) await fb.setDoc(fb.doc(db, 'partages', j, 'client', String(k)), {d: JSON.stringify(x)});
+      if (pour) await fb.setDoc(fb.doc(db, 'partages', j, 'prive', 'note'), {pour: pour.slice(0, 60)}).catch(e => console.warn('pour qui', e));
       return j;
     },
-    mesPartages: async id => (await fb.getDocs(fb.query(fb.collection(db, 'partages'), fb.where('par', '==', U.email)))).docs
-      .map(d => ({j: d.id, ...d.data()})).filter(x => x.arbre === id && x.expire && x.expire.toDate() > new Date()),
+    mesPartages: async id => {
+      const l = (await fb.getDocs(fb.query(fb.collection(db, 'partages'), fb.where('par', '==', U.email)))).docs
+        .map(d => ({j: d.id, ...d.data()})).filter(x => x.arbre === id && x.expire && x.expire.toDate() > new Date());
+      return Promise.all(l.map(async x => { try {
+        const [n, o] = await Promise.all([fb.getDoc(fb.doc(db, 'partages', x.j, 'prive', 'note')), fb.getDocs(fb.collection(db, 'partages', x.j, 'ouvertures'))]);
+        return {...x, pour: n.exists() ? n.data().pour : '', ouvertures: o.docs.map(d => d.data().quand && d.data().quand.toDate()).filter(Boolean).sort((a, b) => a - b)};
+      } catch (e) { console.warn('suivi du partage', e); return x; } }));
+    },
+    ouvertPartage: j => { const d = new Date(), a = new Uint8Array(1); crypto.getRandomValues(a);   // sous la date du jour (vérifiée par les règles), 256 au plus
+      return fb.setDoc(fb.doc(db, 'partages', j, 'ouvertures', `${d.toISOString().slice(0, 10)}-${a[0].toString(16).padStart(2, '0')}`), {quand: fb.serverTimestamp()}).catch(() => {}); },
     arreterPartage: async j => {
-      for (const d of (await fb.getDocs(fb.collection(db, 'partages', j, 'client'))).docs) await fb.deleteDoc(d.ref);
+      for (const d of (await fb.getDocs(fb.collection(db, 'partages', j, 'client'))).docs) await fb.deleteDoc(d.ref);   // l'arbre d'abord : le lien ne montre plus rien
+      try { await fb.deleteDoc(fb.doc(db, 'partages', j, 'prive', 'note')); for (const d of (await fb.getDocs(fb.collection(db, 'partages', j, 'ouvertures'))).docs) await fb.deleteDoc(d.ref); }
+      catch (e) { console.warn('suivi du partage', e); }
       await fb.deleteDoc(fb.doc(db, 'partages', j));
     },
     partage: async j => {
@@ -211,8 +224,9 @@ async function sourceDev() {   // données locales pour essayer l'interface sans
     onUtilisateur: cb => { rappel = cb; cb(connecte); },
     demanderLien: async () => {}, inscrire: async () => {}, estLien: () => CAS.includes('lien') && !lienPris,
     entrerParLien: async () => { if (CAS.includes('lien-expire')) throw Object.assign(new Error('lien expiré'), {code: 'auth/invalid-action-code'}); lienPris = true; connecte = user; ecrire('vr-dev-sortie', null); setTimeout(() => rappel && rappel(user), 0); },
-    partager: async meta => { const j = 'essai' + Math.random().toString(36).slice(2, 8); partages.push({j, arbre: meta.id, expire: Date.now() + 30 * 864e5}); garderPartages(); return j; },
-    mesPartages: async id => partages.filter(x => x.arbre === id).map(x => ({...x, expire: {toDate: () => new Date(x.expire)}})),
+    partager: async (meta, jours = 30, pour = '') => { const j = 'essai' + Math.random().toString(36).slice(2, 8); partages.push({j, arbre: meta.id, pour, ouvertures: [], cree: Date.now(), expire: Date.now() + jours * 864e5}); garderPartages(); return j; },
+    mesPartages: async id => partages.filter(x => x.arbre === id).map(x => ({...x, ouvertures: (x.ouvertures || []).map(t => new Date(t)), cree: {toDate: () => new Date(x.cree)}, expire: {toDate: () => new Date(x.expire)}})),
+    ouvertPartage: async j => { const x = partages.find(y => y.j === j); if (x) { (x.ouvertures = x.ouvertures || []).push(Date.now()); garderPartages(); } },
     arreterPartage: async j => { const k = partages.findIndex(x => x.j === j); if (k >= 0) partages.splice(k, 1); garderPartages(); },
     partage: async j => { if (j === 'expire') return null; const a = idx.arbres[0]; return {...allege(await (await fetch(`dev/arbres/${a.id}.client.json`)).json()), titre: a.titre, sous_titre: a.sous_titre, expire: new Date(Date.now() + 30 * 864e5), racine: '@1'}; },
     compte: async e => comptes[e] || {arbres: []},
@@ -575,6 +589,8 @@ async function pagePartage(meta) {
   arbreActif = {id: meta.id, version: 'partage'};
   document.title = `Partager ${meta.titre} · Vos Racines`;
   const lienDe = j => `${location.origin}${location.pathname}?partage=${j}`;
+  const COMPTE_DEPUIS = new Date('2026-12-26T12:00:00+01:00');   // les ouvertures d'avant n'ont pas été comptées
+  const ouvertures = x => { if (!x.ouvertures) return ''; const o = x.ouvertures, n = o.length; return !n ? (x.cree && x.cree.toDate && x.cree.toDate() < COMPTE_DEPUIS ? 'aucune ouverture depuis le 26 décembre' : 'pas encore ouvert') : `ouvert ${n === 1 ? 'une fois' : n + ' fois'}, ${n === 1 ? '' : 'la dernière '}le ${esc(dateFr(o[n - 1]))}`; };
   const rendre = async (nouveau = '') => {
     const liste = await S.mesPartages(meta.id).catch(() => []);
     $app.innerHTML = barre(meta.titre) + `<main class="page partage"><h1>Partager l’arbre</h1>
@@ -582,19 +598,20 @@ async function pagePartage(meta) {
       <ul class="petit"><li>Le lien montre l’arbre seulement : ni le livre, ni les actes, ni vos choix.</li><li>Les personnes vivantes y apparaissent sans date ni lieu.</li><li>Toute personne qui a le lien peut voir l’arbre pendant 30 jours (un an pour le lien d’un carton) ; vous pouvez l’arrêter quand vous voulez.</li>${meta.livre ? '<li>Si le livre est une surprise, choisissez bien à qui vous envoyez le lien : le titre de l’arbre s’affiche.</li>' : ''}</ul>
       ${nouveau ? `<div class="note" role="status"><label for="pt-lien"><b>Votre lien est prêt.</b> Envoyez-le à la personne de votre choix :</label><input id="pt-lien" readonly value="${esc(lienDe(nouveau))}">
         <div class="rangee pt-envoi">${navigator.share ? '<button class="btn btn-1" id="pt-partager">Envoyer…</button>' : ''}<a class="btn${navigator.share ? '' : ' btn-1'}" id="pt-mail" href="mailto:?subject=${encodeURIComponent(`L’arbre généalogique : ${meta.titre || ''}`)}&body=${encodeURIComponent(`Bonjour,\n\nVoici l’arbre généalogique de notre famille, préparé par Vos Racines. Pouvez-vous jeter un œil aux premières générations et me dire si vous voyez une erreur ?\n\n${lienDe(nouveau)}\n\nLe lien est valable 30 jours, sans compte à créer.`)}">Envoyer par e-mail</a><button class="btn" id="pt-copier">Copier le lien</button></div></div>` : ''}
+      <label class="pt-pour" for="pt-pour">Pour qui ? <span class="petit">(facultatif, jamais montré à qui ouvre le lien)</span><input id="pt-pour" maxlength="60" autocomplete="off" placeholder="Mamie, mon frère Paul…"></label>
       <div class="rangee"><button class="btn${nouveau || liste.length ? '' : ' btn-1'}" id="pt-creer">${nouveau || liste.length ? 'Créer un autre lien' : 'Créer un lien de partage'}</button><button class="btn" id="pt-retour">Retour à mes livres</button></div>
       <h2>Un carton à imprimer</h2>
       <p>Pour ceux qui préfèrent le papier : une feuille A4 à imprimer et plier en deux, avec un code à scanner qui ouvre l’arbre sur le téléphone. À glisser dans une enveloppe. Le lien du carton reste valable un an.</p>
       <div class="rangee"><button class="btn" id="pt-carton">Préparer le carton</button></div>
-      ${liste.length ? `<h2>Liens en cours</h2><ul class="pt-liste">${liste.map(x => `<li><code>…${esc(x.j.slice(-6))}</code> · valable jusqu’au ${esc(dateFr(x.expire.toDate()))} <button class="btn" data-copier="${esc(x.j)}">Copier</button> <button class="btn" data-arreter="${esc(x.j)}">Arrêter ce partage</button></li>`).join('')}</ul>` : ''}</main>`;
+      ${liste.length ? `<h2>Liens en cours</h2><ul class="pt-liste">${liste.map(x => `<li><span class="pt-qui"><b>${esc(x.pour || (x.cree && x.cree.toDate ? 'Lien du ' + dateFr(x.cree.toDate()) : 'Lien …' + x.j.slice(-6)))}</b><span class="petit">${ouvertures(x)}${x.ouvertures ? ' · ' : ''}valable jusqu’au ${esc(dateFr(x.expire.toDate()))}</span></span> <button class="btn" data-copier="${esc(x.j)}">Copier</button> <button class="btn" data-arreter="${esc(x.j)}">Arrêter ce partage</button></li>`).join('')}</ul>` : ''}</main>`;
     brancherBarre();
     $app.querySelector('#pt-retour').onclick = () => accueil();
     // 04/12/2026 (Laurent, idée reprise de Branchette) : un carton A4 à plier en deux, avec un QR code vers un lien d'un an
     $app.querySelector('#pt-carton').onclick = async e => { const bt = e.target; bt.disabled = true; bt.textContent = 'Préparation du carton…';
-      try { const j = await S.partager(meta, 365); await carton(meta, lienDe(j), new Date(Date.now() + 365 * 864e5)); rendre(); }
+      try { const j = await S.partager(meta, 365, 'Carton imprimé'); if (j) ecrire('vr_mien_' + j, '1'); await carton(meta, lienDe(j), new Date(Date.now() + 365 * 864e5)); rendre(); }
       catch (x) { console.error(x); bt.disabled = false; bt.textContent = 'Le carton n’a pas pu être préparé, réessayer'; } };
     $app.querySelector('#pt-creer').onclick = async e => { e.target.disabled = true; e.target.textContent = 'Création du lien…';
-      try { rendre(await S.partager(meta)); } catch (x) { console.error(x); e.target.disabled = false; e.target.textContent = 'Le lien n’a pas pu être créé, réessayer'; } };
+      try { const j = await S.partager(meta, 30, ($app.querySelector('#pt-pour').value || '').trim()); ecrire('vr_mien_' + j, '1'); rendre(j); } catch (x) { console.error(x); e.target.disabled = false; e.target.textContent = 'Le lien n’a pas pu être créé, réessayer'; } };
     const copier = async (t, b) => { try { await navigator.clipboard.writeText(t); b.textContent = 'Copié'; } catch (x) { const i = $app.querySelector('#pt-lien'); if (i) i.select(); } };
     const c = $app.querySelector('#pt-copier'); if (c) c.onclick = () => copier(lienDe(nouveau), c);
     const sh = $app.querySelector('#pt-partager'); if (sh) sh.onclick = () => navigator.share({title: `L’arbre généalogique : ${meta.titre || ''}`, text: 'Voici l’arbre généalogique de notre famille (lien valable 30 jours, sans compte à créer) :', url: lienDe(nouveau)}).catch(() => {});
@@ -644,6 +661,9 @@ async function ouvrirPartage(j) {
   let d = null;
   try { d = await S.partage(j); } catch (e) { console.error(e); }
   if (!d) { $app.innerHTML = `<main class="porte"><div class="carte-porte">${LOGO}<h1>Ce lien n’est plus valable</h1><p>Le partage a été arrêté ou a expiré. Demandez un nouveau lien à la personne qui vous l’a envoyé.</p></div></main>`; return; }
+  // une ouverture par lien et par visite ; pas celles de l'auteur du lien, sur l'appareil où il l'a créé
+  let vu = lire('vr_mien_' + j); try { vu = vu || sessionStorage.getItem('vr_vu_' + j); sessionStorage.setItem('vr_vu_' + j, '1'); } catch (e) {}
+  if (!vu && S.ouvertPartage) S.ouvertPartage(j);
   document.title = `${d.titre} · Vos Racines`;
   $app.innerHTML = `<header class="barre">${LOGO}<span class="titre-livre">${esc(d.titre)}</span></header>
     <div class="bandeau-admin bandeau-partage"><span>Arbre partagé en lecture seule${d.expire ? `, jusqu’au ${esc(dateFr(d.expire))}` : ''}. Réalisé par <a href="https://vosracines.fr" target="_blank" rel="noopener">Vos Racines</a>.</span></div><div id="arbre"></div>`;
