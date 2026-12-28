@@ -195,16 +195,20 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
   const chg = L.chg && (L.chg.pages || []).length ? L.chg : null, barreChg = el.querySelector('.rl-chg');
   let chgOn = false, chgK = -1;
   function majBarreChg() {
-    if (!chg) return; barreChg.hidden = !chgOn; rel.classList.toggle('voir-chg', chgOn);
+    if (!chg) return; const bascule = barreChg.hidden === chgOn; barreChg.hidden = !chgOn; rel.classList.toggle('voir-chg', chgOn);
+    if (bascule) dessinerNav();   // le sommaire dit combien de pages ont changé dans chaque chapitre
     el.querySelectorAll('[data-chg]').forEach(b => { b.setAttribute('aria-pressed', chgOn); b.classList.toggle('actif', chgOn); });
     if (!chgOn) return;
     const P = chg.pages, n = P[chgK];
     barreChg.innerHTML = `<div class="rl-chg-nav"><button type="button" data-chg-va="-1" aria-label="Changement précédent" ${chgK <= 0 ? 'disabled' : ''}>‹</button><b>Page ${n}</b><span class="petit">${chgK + 1} sur ${P.length}</span><button type="button" data-chg-va="1" aria-label="Changement suivant" ${chgK >= P.length - 1 ? 'disabled' : ''}>›</button></div>
-      <p class="rl-chg-t"></p><button type="button" class="rl-chg-x" data-chg-ferme aria-label="Ne plus montrer les changements">×</button>`;
+      <p class="rl-chg-t"></p><div class="rl-chg-pages" role="group" aria-label="Pages modifiées">${P.map((p, i) => `<button type="button" data-chg-p="${i}"${i === chgK ? ' class="ici" aria-current="true"' : ''} aria-label="Page ${p}">${p}</button>`).join('')}</div><button type="button" class="rl-chg-x" data-chg-ferme aria-label="Ne plus montrer les changements">×</button>`;
     barreChg.querySelectorAll('[data-chg-va]').forEach(b => b.onclick = () => { const v = +b.dataset.chgVa, vues = pagesDe(courante);
       // après un défilement à la main, on repart de la double page affichée
       let k = chgK + v; if (!vues.includes(P[chgK])) { const s = P.findIndex(p => p > Math.max(...vues)); k = v > 0 ? (s < 0 ? P.length - 1 : s) : Math.max(0, P.filter(p => p < Math.min(...vues)).length - 1); }
       allerChg(k); const n2 = barreChg.querySelector(`[data-chg-va="${v}"]`); (n2 && !n2.disabled ? n2 : barreChg.querySelector('[data-chg-ferme]')).focus({preventScroll: true}); });
+    // 28/12/2026 (Laurent : « voir facilement à quelles pages il y a des changements ») : toutes les pages modifiées, en une ligne qui défile
+    barreChg.querySelectorAll('[data-chg-p]').forEach(b => b.onclick = () => allerChg(+b.dataset.chgP));
+    const bande = barreChg.querySelector('.rl-chg-pages'), ici = bande.querySelector('.ici'); if (ici) bande.scrollLeft = ici.offsetLeft - bande.offsetLeft - bande.clientWidth / 2 + ici.offsetWidth / 2;
     barreChg.querySelector('[data-chg-ferme]').onclick = () => { chgOn = false; majBarreChg(); };
     lirePage(n).then(p => { const t = barreChg.querySelector('.rl-chg-t'); if (!t || P[chgK] !== n || !p) return;
       const q = []; if ((p.c || []).length) q.push('Le texte nouveau est surligné.'); if ((p.ci || []).length) q.push(p.ci.length > 1 ? 'Les images nouvelles sont encadrées.' : 'L’image nouvelle est encadrée.');
@@ -761,7 +765,8 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
   function dessinerNav() {
     const finLib = etape === 'bat' || etape === 'premier_jet' ? (validation || finiPJ ? 'Validation' : 'Vous avez fini ?') : '';
     navListe.innerHTML = (navChoix ? `<li><button type="button" class="hors" data-nav-anc="amont"><span class="t">Avant le livre : titre, style</span></button></li>` : '')
-      + entreesNav.map(x => `<li><button type="button" data-nav="${x.n}">${x.num ? `<span class="num">${esc(x.num)}</span>` : ''}<span class="t">${esc(x.titre)}</span><span class="n">${x.n}</span></button></li>`).join('')
+      + entreesNav.map((x, i) => { const fin = (entreesNav[i + 1] || {n: N + 1}).n, k = chgOn ? chg.pages.filter(p => p >= x.n && p < fin).length : 0;
+        return `<li><button type="button" data-nav="${x.n}">${x.num ? `<span class="num">${esc(x.num)}</span>` : ''}<span class="t">${esc(x.titre)}${k ? ` <span class="rl-chg-n">${k} page${k > 1 ? 's' : ''} modifiée${k > 1 ? 's' : ''}</span>` : ''}</span><span class="n">${x.n}</span></button></li>`; }).join('')
       + (navChoix ? `<li><button type="button" class="hors" data-nav-anc="aval"><span class="t">Après le livre : images, documents</span></button></li>` : '')
       + (finLib ? `<li><button type="button" class="hors" data-nav-anc="fin"><span class="t">${finLib}</span></button></li>` : '');
     majNavIci();
