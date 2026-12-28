@@ -689,7 +689,7 @@ export function creerArbre(racineEl, data, opt = {}) {
       <div class="liens actes lieu-liste">${gens.map(([id, evs]) => { const p = P[id], l = lignee(p);
         return `<div class="lieu-pers"><button class="lieu-nom" data-voir="${esc(id)}"><span class="pt" style="background:${l && l !== 'ego' ? `var(--${l})` : 'var(--accent)'}"></span><b>${esc(nomComplet(p))}</b></button><span class="lieu-faits">${evs.sort((a, b) => (+a.an || 0) - (+b.an || 0)).map(e => { const t = esc([e.lib, e.an].filter(Boolean).join(' ')), pv = preuve(e.niv);
           return e.reg != null && R[e.reg] ? `<button class="btn-lien voir-acte" data-reg="${esc(e.reg)}">${t} : ${R[e.reg].img ? 'voir l’acte' : 'voir le document'}</button>` : `<span class="lieu-sans">${t}${e.niv && e.niv !== 'acte' && pv ? ` <small>(${esc(pv[2].toLowerCase())})</small>` : ''}</span>`; }).join('')}</span></div>`; }).join('')}</div></div>`;
-    av.hidden = false; av.querySelector('.fermer').onclick = fermerActe; av.onclick = e => { if (e.target === av) fermerActe(); };
+    av.hidden = false; av.scrollTop = 0; av.querySelector('.fermer').onclick = fermerActe; av.onclick = e => { if (e.target === av) fermerActe(); };
     av.querySelectorAll('[data-voir]').forEach(b => b.onclick = () => { fermerActe(); voir(b.dataset.voir); });
     av.querySelectorAll('[data-reg]').forEach(b => b.onclick = () => ouvrirRegistre(b.dataset.reg, () => ouvrirLieu(k0)));
     av.querySelector('.fermer').focus();
@@ -734,7 +734,7 @@ export function creerArbre(racineEl, data, opt = {}) {
       <p class="acte-ref">${L.length} personne${L.length > 1 ? 's' : ''} de cet arbre ${L.length > 1 ? 'étaient' : 'était'} en vie, de la plus âgée à la plus jeune.</p>
       <div class="liens actes lieu-liste">${L.map(i => { const p = P[i.id], l = lignee(p), age = a - i.b;
         return `<button data-voir="${esc(i.id)}"><span class="pt" style="background:${l && l !== 'ego' ? `var(--${l})` : 'var(--accent)'}"></span><span><b>${esc(nomComplet(p))}</b><small>${i.estB ? 'environ ' : ''}${age ? age + ' an' + (age > 1 ? 's' : '') : 'naissance cette année-là'}${an(p.de) && +an(p.de) === a ? ', mort cette année-là' : ''}</small></span></button>`; }).join('')}</div></div>`;
-    av.hidden = false; av.querySelector('.fermer').onclick = fermerActe; av.onclick = e => { if (e.target === av) fermerActe(); };
+    av.hidden = false; av.scrollTop = 0; av.querySelector('.fermer').onclick = fermerActe; av.onclick = e => { if (e.target === av) fermerActe(); };
     av.querySelectorAll('[data-voir]').forEach(b => b.onclick = () => { fermerActe(); voir(b.dataset.voir); });
     av.querySelector('.fermer').focus();
   }
@@ -981,19 +981,25 @@ export function creerArbre(racineEl, data, opt = {}) {
     const z = Z0 + Math.log2(glisse ? glisse.k : k);
     zoomDoux(2 ** (Math.round(z + sens) - z));
   }
+  // 28/12/2026 (Corentin, iPhone : « à partir d'un moment, la carte saute sur un autre endroit ») : trois causes.
+  // 1. Un doigt levé après un pincement, l'autre repartait de la place d'AVANT le pincement : il repart maintenant d'où en est la carte.
+  // 2. Le zoom refait les points et les bulles ; quand celui sous le doigt disparaît, « doigt levé » ne nous arrive plus, et le doigt fantôme
+  //    faussait le geste suivant : pendant un pincement, les deux doigts sont captés par la vue ; un premier doigt posé efface les anciens.
+  // 3. Un troisième doigt posé passait pour un déplacement. La carte suit aussi le milieu des deux doigts.
   const pts = new Map(); let depart = null, bouge = false, pince = null;
+  const pincer = () => { const [a, b] = [...pts.values()]; pince = {d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), k, tx, ty, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2}; };
   vue.addEventListener('pointerdown', e => {
-    arreterGlisse();
+    arreterGlisse(); if (e.isPrimary) { pts.clear(); pince = null; }
     pts.set(e.pointerId, {x: e.clientX, y: e.clientY});
     if (pts.size === 1) { depart = {x: e.clientX, y: e.clientY, tx, ty}; bouge = false; }
-    if (pts.size === 2) { const [a, b] = [...pts.values()]; pince = {d: Math.hypot(a.x - b.x, a.y - b.y), k, tx, ty, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2}; }
+    else { for (const id of pts.keys()) try { vue.setPointerCapture(id); } catch (_) {} if (pts.size === 2) pincer(); }
   });
   vue.addEventListener('pointermove', e => {
     if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, {x: e.clientX, y: e.clientY});
-    const r = vue.getBoundingClientRect();
-    if (pts.size === 2 && pince) {
-      const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y), nk = kNet(Math.max(kmin(), Math.min(kmax(), pince.k * d / pince.d)));
-      const cx = pince.cx - r.left, cy = pince.cy - r.top; tx = cx - (cx - pince.tx) * nk / pince.k; ty = cy - (cy - pince.ty) * nk / pince.k; k = nk; bouge = true; appliquer(); return;
+    if (pts.size > 1) {
+      if (pts.size > 2 || !pince) return;
+      const r = vue.getBoundingClientRect(), [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y), nk = kNet(Math.max(kmin(), Math.min(kmax(), pince.k * d / pince.d)));
+      tx = (a.x + b.x) / 2 - r.left - (pince.cx - r.left - pince.tx) * nk / pince.k; ty = (a.y + b.y) / 2 - r.top - (pince.cy - r.top - pince.ty) * nk / pince.k; k = nk; bouge = true; appliquer(); return;
     }
     if (!depart) return;
     const dx = e.clientX - depart.x, dy = e.clientY - depart.y;
@@ -1001,7 +1007,12 @@ export function creerArbre(racineEl, data, opt = {}) {
     if (!bouge) { bouge = true; vue.classList.add('glisse'); try { vue.setPointerCapture(e.pointerId); } catch (_) {} }
     tx = depart.tx + dx; ty = depart.ty + dy; appliquer();
   });
-  const fin = e => { pts.delete(e.pointerId); if (pts.size < 2) pince = null; if (!pts.size) { depart = null; vue.classList.remove('glisse'); } };
+  const fin = e => {
+    if (!pts.delete(e.pointerId)) return;
+    if (pts.size === 2) pincer(); else pince = null;
+    if (pts.size === 1) { const [p] = [...pts.values()]; depart = {x: p.x, y: p.y, tx, ty}; }
+    if (!pts.size) { depart = null; vue.classList.remove('glisse'); }
+  };
   vue.addEventListener('pointerup', fin); vue.addEventListener('pointercancel', fin);
   vue.addEventListener('wheel', e => {
     e.preventDefault(); const r = vue.getBoundingClientRect();
@@ -1113,7 +1124,8 @@ export function creerArbre(racineEl, data, opt = {}) {
     const f = p.s === 'F', l = lignee(p), e = f ? 'e' : '';
     const unis = (unions[id] || []).map(u => {
       const autre = P[u.h === id ? u.w : u.h];
-      return evt(`Marié${e}`, u.mar || (autre ? {} : null), autre ? ` avec <button class="btn-lien" data-voir="${esc(u.h === id ? u.w : u.h)}">${esc(nomComplet(autre))}</button>` : '', voirActe(p, 'mariage', u.mar) + dou(p, 'mariage', u.mar));
+      // 26/12/2026 (Corentin : « ils ne l'ont jamais été ») : sans mariage connu, « Avec X » ; « Marié » ne se dit que d'un mariage trouvé
+      return evt(u.mar ? `Marié${e}` : 'Avec', u.mar || (autre ? {} : null), autre ? `${u.mar ? ' avec ' : ''}<button class="btn-lien" data-voir="${esc(u.h === id ? u.w : u.h)}">${esc(nomComplet(autre))}</button>` : '', voirActe(p, 'mariage', u.mar) + dou(p, 'mariage', u.mar));
     }).join('');
     const pa = parents[id], ks = [...new Set(enfants[id] || [])].filter(z => P[z]);
     const lien = z => `<button data-voir="${esc(z)}">${esc(nomComplet(P[z]))}${P[z].cache ? '' : ` <small>${esc([an(P[z].na) || an(P[z].ba), an(P[z].de)].filter(Boolean).join(' · '))}</small>`}</button>`;
@@ -1138,7 +1150,7 @@ export function creerArbre(racineEl, data, opt = {}) {
       <div class="actions"><button class="btn btn-1" data-recentrer="${esc(id)}">Voir son arbre</button></div></div>`;
     // 16/11/2026 : la fiche ouverte prend une entrée d'historique, le bouton « précédent » la referme
     if (fiche.hidden && !(history.state && history.state.fiche)) history.pushState({...(history.state || {}), fiche: 1}, '');
-    fiche.hidden = false; fiche.classList.remove('pleine');
+    fiche.hidden = false; fiche.scrollTop = 0; fiche.classList.remove('pleine');
     fiche.querySelector('.fermer').onclick = fermerFiche;
     fiche.querySelector('.poignee').onclick = () => fiche.classList.toggle('pleine');
     fiche.querySelector('[data-recentrer]').onclick = () => { fiche.hidden = true; choisi = null; recentrer(id); };
@@ -1173,7 +1185,7 @@ export function creerArbre(racineEl, data, opt = {}) {
       ${a.trad ? `<h3>En français d’aujourd’hui</h3><div class="acte-texte">${a.trad}</div>` : ''}
       ${a.note ? `<p class="acte-note">${a.note}</p>` : ''}
       ${qui.length ? `<h3>Dans cet acte</h3><div class="liens">${qui.map(z => `<button data-voir="${esc(z)}">${esc(nomComplet(P[z]))}</button>`).join('')}</div>` : ''}</div>`;
-    av.hidden = false;
+    av.hidden = false; av.scrollTop = 0;
     av.querySelector('.fermer').onclick = fermerActe;
     av.onclick = e => { if (e.target === av) fermerActe(); };
     av.querySelectorAll('[data-voir]').forEach(b => b.onclick = () => { fermerActe(); voir(b.dataset.voir); });
@@ -1199,7 +1211,7 @@ export function creerArbre(racineEl, data, opt = {}) {
         <li><b>Probable</b> : pas encore d’acte lu, mais un relevé indexé avec sa cote, ou deux sources indépendantes qui concordent.</li>
         <li><b>Supposé</b> : un seul indice, ou un recoupement par élimination. À confirmer.</li>
         <li><b>Connu de la famille</b> : personnes vivantes ou récentes ; nous ne faisons pas de recherche sur les vivants.</li></ul></details></div>`;
-    av.hidden = false; av.querySelector('.fermer').onclick = fermerActe; av.onclick = e => { if (e.target === av) fermerActe(); };
+    av.hidden = false; av.scrollTop = 0; av.querySelector('.fermer').onclick = fermerActe; av.onclick = e => { if (e.target === av) fermerActe(); };
     av.querySelectorAll('[data-voir]').forEach(b => b.onclick = () => { fermerActe(); voir(b.dataset.voir); });
     av.querySelectorAll('[data-reg]').forEach(b => b.onclick = () => ouvrirRegistre(b.dataset.reg, () => ouvrirLien(id)));
     av.querySelector('.fermer').focus();
@@ -1221,7 +1233,7 @@ export function creerArbre(racineEl, data, opt = {}) {
       ${lienPublic(a.u) && a.img ? `<p><a href="${esc(a.u)}" target="_blank" rel="noopener noreferrer">Voir sur le site des archives</a></p>` : ''}
       ${qui.length ? `<h3>Dans ce document</h3><div class="liens">${qui.map(z => `<button data-voir="${esc(z)}">${esc(nomComplet(P[z]))}</button>`).join('')}</div>` : ''}
       ${opt.admin && (a.ln || []).length ? `<p class="petit">Dossier de recherche, ligne${a.ln.length > 1 ? 's' : ''} ${a.ln.join(', ')}</p>` : ''}</div>`;
-    av.hidden = false; av.querySelector('.fermer').onclick = retour || fermerActe; av.onclick = e => { if (e.target === av) fermerActe(); };
+    av.hidden = false; av.scrollTop = 0; av.querySelector('.fermer').onclick = retour || fermerActe; av.onclick = e => { if (e.target === av) fermerActe(); };
     av.querySelectorAll('[data-voir]').forEach(b => b.onclick = () => { fermerActe(); voir(b.dataset.voir); });
     av.querySelector('.fermer').focus();
     if (a.img) try {
@@ -1233,7 +1245,7 @@ export function creerArbre(racineEl, data, opt = {}) {
   function listeActes() {
     av.innerHTML = `<div class="acte-carte"><div class="acte-tete"><h2>Les actes du livre</h2><button class="fermer">Fermer</button></div>
       <div class="liens actes">${(data.actes || []).map((a, i) => `<button data-acte="${i}"><b>${esc(a.titre)}</b><small>${esc(a.ref)}</small></button>`).join('')}</div></div>`;
-    av.hidden = false; av.querySelector('.fermer').onclick = fermerActe; av.onclick = e => { if (e.target === av) fermerActe(); };
+    av.hidden = false; av.scrollTop = 0; av.querySelector('.fermer').onclick = fermerActe; av.onclick = e => { if (e.target === av) fermerActe(); };
     av.querySelectorAll('[data-acte]').forEach(b => b.onclick = () => ouvrirActe(+b.dataset.acte));
   }
   function listePepites() {
@@ -1241,7 +1253,7 @@ export function creerArbre(racineEl, data, opt = {}) {
     av.innerHTML = `<div class="acte-carte"><div class="acte-tete"><h2>✦ Les personnes bien documentées de l’arbre</h2><button class="fermer">Fermer</button></div>
       <p class="acte-ref">Les personnes sur qui on en sait plus que les actes habituels.</p>
       <div class="liens actes">${L.map(([id, p]) => `<button data-voir="${esc(id)}"><b>${esc(nomComplet(p))}</b><small>${esc([[an(p.na) || an(p.ba), an(p.de)].filter(Boolean).join(' à '), (p.pep.r || []).join(', ') || ((p.pep.x || [''])[0].slice(0, 110) + '…')].filter(Boolean).join(' · '))}</small></button>`).join('')}</div></div>`;
-    av.hidden = false; av.querySelector('.fermer').onclick = fermerActe; av.onclick = e => { if (e.target === av) fermerActe(); };
+    av.hidden = false; av.scrollTop = 0; av.querySelector('.fermer').onclick = fermerActe; av.onclick = e => { if (e.target === av) fermerActe(); };
     av.querySelectorAll('[data-voir]').forEach(b => b.onclick = () => { fermerActe(); voir(b.dataset.voir); });
   }
   // 02/11/2026 (chantier 3, tâche 9) : recherches à valider (admin). Chaque bloc d'un fichier PISTES-FAMILLE : niveau,
@@ -1256,7 +1268,7 @@ export function creerArbre(racineEl, data, opt = {}) {
     av.innerHTML = `<div class="acte-carte"><div class="acte-tete"><h2>Recherches à valider</h2><button class="fermer">Fermer</button></div>
       <p class="acte-ref">Trouvailles des recherches familiales, pas encore reportées dans l’arbre. Visible par l’administrateur seul.</p>
       ${groupes.map(g => `<h3>${esc(g.piste || g.f)}</h3><p class="petit">${esc(g.f)}</p><div class="liens actes registre">${g.l.map(([x, j]) => avBouton(x, j)).join('')}</div>`).join('')}</div>`;
-    av.hidden = false; av.querySelector('.fermer').onclick = fermerActe; av.onclick = e => { if (e.target === av) fermerActe(); };
+    av.hidden = false; av.scrollTop = 0; av.querySelector('.fermer').onclick = fermerActe; av.onclick = e => { if (e.target === av) fermerActe(); };
     av.querySelectorAll('[data-av]').forEach(b => b.onclick = () => ouvrirAValider(+b.dataset.av, listeAValider));
     av.querySelector('.fermer').focus();
   }
@@ -1269,7 +1281,7 @@ export function creerArbre(racineEl, data, opt = {}) {
       ${x.x ? `<div class="note">${esc(x.x)}</div>` : ''}
       ${(x.caps || []).length ? `<h3>Captures (${x.caps.length})</h3><div class="liens">${x.caps.map((c, k) => `<button data-cap="${k}">${esc(c.fi)}</button>`).join('')}</div>` : ''}
       ${qui.length ? `<h3>Dans l’arbre</h3><div class="liens">${qui.map(z => `<button data-voir="${esc(z)}">${esc(nomComplet(P[z]))}</button>`).join('')}</div>` : ''}</div>`;
-    av.hidden = false; av.querySelector('.fermer').onclick = retour || fermerActe; av.onclick = e => { if (e.target === av) fermerActe(); };
+    av.hidden = false; av.scrollTop = 0; av.querySelector('.fermer').onclick = retour || fermerActe; av.onclick = e => { if (e.target === av) fermerActe(); };
     av.querySelectorAll('[data-voir]').forEach(b => b.onclick = () => { fermerActe(); voir(b.dataset.voir); });
     av.querySelectorAll('[data-cap]').forEach(b => b.onclick = () => ouvrirCapture(x.caps[+b.dataset.cap], () => ouvrirAValider(j, retour)));
     av.querySelector('.fermer').focus();
@@ -1277,7 +1289,7 @@ export function creerArbre(racineEl, data, opt = {}) {
   async function ouvrirCapture(c, retour) {
     av.innerHTML = `<div class="acte-carte"><div class="acte-tete"><h2>${esc(c.fi)}</h2><button class="fermer">Retour</button></div>
       <div class="acte-img"><span class="petit">Chargement de l’image…</span></div></div>`;
-    av.hidden = false; av.querySelector('.fermer').onclick = retour; av.onclick = e => { if (e.target === av) fermerActe(); };
+    av.hidden = false; av.scrollTop = 0; av.querySelector('.fermer').onclick = retour; av.onclick = e => { if (e.target === av) fermerActe(); };
     av.querySelector('.fermer').focus();
     try {
       const src = opt.image ? await opt.image(c.img) : null; const box = av.querySelector('.acte-img'); if (!box) return;

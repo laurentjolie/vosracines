@@ -41,6 +41,24 @@ function allege(x, viv = vivantsDe([x])) {
     P[k] = q; }
   return {personnes: P, familles: (x.familles || []).map(f => viv.has(f.h) || viv.has(f.w) ? {...f, mar: null} : f)};
 }
+// 26/12/2026 (Corentin : « une page d'erreur à la première connexion, il suffit de recharger », « la page reste bloquée sur Chargement ») :
+// une lecture qui échoue, ou qui ne répond pas en 25 secondes, recharge la page une fois d'elle-même ; si cela recommence dans les
+// deux minutes, l'erreur remonte et s'affiche. Sans sessionStorage, pas de rechargement : il pourrait tourner en rond.
+const aRecharge = () => { try { return Date.now() - (+sessionStorage.getItem('vr-recharge') || 0) < 12e4; } catch (e) { return true; } };
+async function tenir(lecture) {
+  let t;
+  try { return await Promise.race([lecture, new Promise((_, ko) => { t = setTimeout(() => ko(new Error('pas de réponse')), aRecharge() ? 6e4 : 25e3); })]); }
+  catch (e) {
+    if (DEV || aRecharge()) throw e;
+    try { sessionStorage.setItem('vr-recharge', String(Date.now())); } catch (x) { throw e; }
+    console.warn(e); location.reload(); return new Promise(() => {});
+  } finally { clearTimeout(t); }
+}
+// Un navigateur refuse d'ouvrir une adresse « data: » dans un onglet (page blanche) : l'image devient une adresse « blob: », qu'il ouvre.
+function enBlob(d) {
+  const m = /^data:(image\/[\w.+-]+);base64,/.exec(d || ''); if (!m) return d;
+  return URL.createObjectURL(new Blob([Uint8Array.from(atob(d.slice(m[0].length)), c => c.charCodeAt(0))], {type: m[1]}));
+}
 let S;   // {connexion, onUtilisateur, demanderLien, entrerParLien, estLien, compte, arbres, arbre, comptes, majCompte, sortir}
 async function sourceFirebase() {
   const fb = await import('./vendor/firebase.js');
@@ -49,6 +67,7 @@ async function sourceFirebase() {
   await fb.setPersistence(auth, fb.browserLocalPersistence);
   const morceaux = async (id, quoi) => {
     const qs = await fb.getDocs(fb.collection(db, 'arbres', id, quoi));
+    if (qs.empty && qs.metadata.fromCache) throw new Error('hors ligne');   // sans réseau, Firestore rend une liste vide au lieu d'une erreur
     // 02/11/2026 (chantier 3) : a_valider = recherches familiales à valider, présentes dans la version admin seulement
     const out = {personnes: {}, familles: [], actes: [], registre: {}, a_valider: [], lieux: {}};
     qs.docs.sort((a, b) => +a.id - +b.id).forEach(d => { let x = d.data(); if (typeof x.d === 'string') x = JSON.parse(x.d); Object.assign(out.personnes, x.personnes || {}); out.familles.push(...(x.familles || [])); out.actes.push(...(x.actes || [])); Object.assign(out.registre, x.registre || {}); out.a_valider.push(...(x.a_valider || [])); Object.assign(out.lieux, x.lieux || {}); });
@@ -57,7 +76,7 @@ async function sourceFirebase() {
   return {
     onUtilisateur: cb => fb.onAuthStateChanged(auth, async u => {
       if (!u) return cb(null);
-      const t = await u.getIdTokenResult();
+      const t = await tenir(u.getIdTokenResult()).catch(() => ({claims: {}}));
       cb({email: (u.email || '').toLowerCase(), admin: !!t.claims.admin});
     }),
     demanderLien: email => fb.addDoc(fb.collection(db, 'demandes_acces'), {email, cree: fb.serverTimestamp()}),
@@ -75,7 +94,7 @@ async function sourceFirebase() {
       for (const id of avant.filter(a => !arbres.includes(a))) await fb.updateDoc(fb.doc(db, 'arbres', id), {lecteurs: fb.arrayRemove(email)});
     },
     envoyerLienA: email => fb.addDoc(fb.collection(db, 'demandes_acces'), {email, cree: fb.serverTimestamp(), par: 'admin'}),
-    image: async (id, nom) => { const d = await fb.getDoc(fb.doc(db, 'arbres', id, 'images', nom)); return d.exists() ? d.data().d : null; },
+    image: async (id, nom) => { const d = await fb.getDoc(fb.doc(db, 'arbres', id, 'images', nom)); return d.exists() ? enBlob(d.data().d) : null; },
     sortir: () => fb.signOut(auth),
     // 30/10 : relecture du livre
     page: async (id, n) => { const d = await fb.getDoc(fb.doc(db, 'arbres', id, 'livre', String(n))); return d.exists() ? JSON.parse(d.data().d) : null; },
@@ -398,6 +417,8 @@ function ecranEntrer(erreur = '', saisir = false, valeur = '') {   // page ouver
     // 02/12/2026 (audit UX) : champ vide ou adresse incomplète, on le dit ici, sans consommer le lien ni parler d'un lien périmé
     if (!email) return ecranEntrer('Indiquez l’adresse e-mail à laquelle vous avez reçu ce lien.', true);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return ecranEntrer('Cette adresse ne semble pas complète : vérifiez qu’elle contient bien un @ et un point, par exemple marie.dupont@orange.fr.', true, email);
+    // 26/12/2026 (Corentin) : l'entrée prend quelques secondes sur un téléphone ; sans signe, on recliquait, et le second clic trouvait le lien déjà servi
+    const bt = $app.querySelector('form [type=submit]'); bt.disabled = true; bt.textContent = 'Ouverture…';
     try {
       await S.entrerParLien(email); ecrire('vr-email', email);
       history.replaceState(null, '', location.pathname); quitterLien(email);
@@ -543,9 +564,13 @@ function brancherAchat(cpt) {   // la page Merci lit vr_commande : la bonne adre
 async function accueil() {
   if (U.admin && !vuComme) { U.prenom = U.prenom || 'Laurent'; return pageAdmin('accueil'); }
   const email = vuComme || U.email;
-  const c = await S.compte(email);
+  // 26/12/2026 : une lecture en panne laissait « Un instant… » pour toujours, ou annonçait « Votre arbre n'est pas encore en ligne »
+  let c, metas;
+  try {
+    c = await tenir(S.compte(email));
+    metas = (await tenir(Promise.all((c.arbres || []).map(id => S.meta(id).catch(e => { if (e && e.code === 'permission-denied') return null; throw e; }))))).filter(Boolean);
+  } catch (e) { console.error(e); $app.innerHTML = barre() + `<main class="page"><p>Votre espace n’a pas pu s’ouvrir. Réessayez dans un instant, ou écrivez-nous à <a href="mailto:${CONTACT}">${CONTACT}</a>.</p></main>`; brancherBarre(); return; }
   if (!vuComme) U.prenom = c.prenom || '';
-  const metas = (await Promise.all((c.arbres || []).map(id => S.meta(id).catch(() => null)))).filter(Boolean);
   // 02/11/2026 (D1) : un bon à tirer validé donne le PDF, même si la relecture a été refermée
   await Promise.all(metas.filter(m => m.livre && m.livre.etape === 'bat').map(async m => { m.validation = await S.validation(m.id).catch(() => null); }));
   const pdfPret = m => m.validation && m.livre && m.livre.pdf && m.livre.pdf.morceaux > 0;
@@ -745,11 +770,11 @@ async function ouvrirArbre(id, version) {
   arbreActif = {id, version};
   $app.innerHTML = '<div class="chargement">Chargement de l’arbre…</div>';
   let d;
-  try { d = await S.arbre(id, version); } catch (e) { console.error(e); $app.innerHTML = barre() + `<main class="page"><p>Cet arbre n’a pas pu être ouvert. Réessayez dans un instant, ou écrivez-nous à <a href="mailto:${CONTACT}">${CONTACT}</a>.</p></main>`; brancherBarre(); return; }
+  try { d = await tenir(S.arbre(id, version)); } catch (e) { console.error(e); $app.innerHTML = barre() + `<main class="page"><p>Cet arbre n’a pas pu être ouvert. Réessayez dans un instant, ou écrivez-nous à <a href="mailto:${CONTACT}">${CONTACT}</a>.</p></main>`; brancherBarre(); return; }
   document.title = `${d.titre} · Vos Racines`;
   let sel = '';
   if (U.admin && !vuComme) {
-    const tous = await S.tousArbres();
+    const tous = (await S.tousArbres()).filter(a => !a.remplace_par || a.id === id);   // 28/12/2026 (Laurent) : un brouillon remplacé par son livre prêtait à confusion
     sel = `<label class="cache-visuel" for="choix-arbre">Choisir un arbre</label><select id="choix-arbre">${tous.map(a => ['admin', 'client'].map(v => `<option value="${esc(a.id)}" data-v="${v}" ${a.id === id && v === version ? 'selected' : ''}>${esc(a.titre)}${v === 'client' ? ' (vue client)' : ''}</option>`).join('')).join('')}</select>`;
   }
   const m = await S.meta(id).catch(() => null), livreOk = accesLivre(m);
@@ -1210,7 +1235,7 @@ async function pageAdmin(onglet) {
 
 // ---------------------------------------------------------------- démarrage
 (async () => {
-  try { S = DEV ? await sourceDev() : await sourceFirebase(); }
+  try { S = DEV ? await sourceDev() : await tenir(sourceFirebase()); }
   catch (e) { console.error(e); $app.innerHTML = `<main class="porte"><div class="carte-porte">${LOGO}<h1>Un souci technique</h1><p>L’espace est momentanément indisponible. Réessayez dans quelques minutes, ou écrivez-nous à <a href="mailto:${CONTACT}">${CONTACT}</a>.</p></div></main>`; return; }
   // 03/12/2026 : mesure du parcours (../mesure.js, PostHog sans cookie) : chaque geste de l'espace qui écrit quelque chose
   // (commentaire, validation, choix, dépôt, partage, connexion) et chaque ouverture ou double page lue devient un événement.
