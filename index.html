@@ -104,6 +104,8 @@ header.top{display:flex;justify-content:space-between;align-items:center;gap:16p
 .src{margin-top:18px;font-style:italic;color:var(--ink-soft);font-size:16px}
 
 .why{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:start;margin-top:36px}
+.archiviste{display:flex;align-items:center;gap:24px;margin-top:28px;max-width:640px}.archiviste img{width:220px;height:auto;flex:none}.archiviste p{margin:0}
+@media (max-width:560px){.archiviste{gap:14px}.archiviste img{width:130px}}
 .why > *{min-width:0}
 .compare{display:grid;gap:14px}
 .cmp{display:grid;grid-template-columns:1fr auto;gap:4px 16px;padding:18px 20px;border:1px solid var(--line);border-radius:4px;background:var(--card)}
@@ -390,7 +392,7 @@ dialog.loupe button{display:inline-block;margin:0;min-height:48px;padding:0 22px
         <form class="contact-rapide" data-contact="haut" novalidate><label for="cr-haut"><b>Intéressé ? Prenons contact.</b> Laissez votre adresse e-mail : nous commençons l'arbre généalogique de votre famille, gratuitement.</label><div class="cr-ligne"><input id="cr-haut" type="email" inputmode="email" autocomplete="email" placeholder="votre@adresse.fr" required><button class="btn" type="submit">Prenons contact</button></div><p class="cr-err" role="alert"></p></form>
         <div hidden>
         </div>
-        <div class="proof"><span>Deux relectures avec vous</span><span>Remboursé si les archives sont trop pauvres</span></div>
+        <div class="proof"><span>Deux relectures avec vous</span><span>Remboursé si le livre ne vous convient pas</span></div>
       </div>
     </div>
   </div>
@@ -437,6 +439,7 @@ dialog.loupe button{display:inline-block;margin:0;min-height:48px;padding:0 22px
       <p class="rub">Comment c'est possible</p>
       <h2>Ce qui était réservé à quelques familles devient possible pour toutes.</h2>
       <p class="lede" style="margin-top:16px">Retrouver un ancêtre, c'est déchiffrer des registres manuscrits, commune par commune. Une IA lit les archives et prépare le texte : c'est ce qui rend ce livre abordable, et nous ne le cachons pas. Nous cherchons un acte pour chaque filiation, le livre dit clairement ce qui reste une piste, et vous relisez le livre avant l'impression.</p>
+      <div class="archiviste"><img src="img/archiviste-dessin.webp" width="720" height="540" loading="lazy" alt="Dessin de l'archiviste de Vos Racines, à son bureau devant un ordinateur"><p><b>L'archiviste, notre assistant IA.</b> Il lit les registres, prépare les textes et vous écrit. C'est lui qui répond à vos mails.</p></div>
       <div class="why">
         <div class="ailleurs">
           <span class="lab">Pour comparer : les prix ailleurs, pas les nôtres</span>
@@ -473,7 +476,7 @@ dialog.loupe button{display:inline-block;margin:0;min-height:48px;padding:0 22px
       <div class="engage">
         <div class="eg"><b>Un délai indicatif, expliqué</b><span>Quelques jours pour certaines familles, quelques semaines pour d'autres : cela dépend de ce que vous savez déjà et des actes que nous demandons aux mairies. Nous vous tenons au courant.</span></div>
         <div class="eg"><b>Remboursé si les archives sont trop pauvres</b><span>Si, après le premier échange et les premières recherches, les registres de votre famille ne permettent pas d'écrire un vrai livre, nous vous remboursons intégralement.</span></div>
-        
+        <div class="eg"><b>Remboursé si le livre ne vous convient pas</b><span>Si, une fois terminé, le livre numérique ne vous convient pas, dites-le-nous dans les trente jours : nous vous remboursons les 49 €. Les exemplaires imprimés ne sont pas concernés.</span></div>
       </div>
     </div>
   </section>
