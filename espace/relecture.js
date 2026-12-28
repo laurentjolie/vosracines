@@ -120,6 +120,7 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
       ${admin ? `<div class="rl-admin"><label class="rl-ouvrir"><input type="checkbox" data-ouvrir="relecture" ${meta.relecture ? 'checked' : ''}> Relecture ouverte au client</label>${veutChoix ? `<label class="rl-ouvrir"><input type="checkbox" data-ouvrir="choix" ${meta.orientation ? 'checked' : ''}> Choix ouverts au client</label>` : ''}</div>` : ''}
       <button type="button" class="rl-reduire" aria-expanded="true" title="Réduire ou déplier l’en-tête">Réduire l’en-tête</button>
       <div class="rl-etape-zone" aria-live="polite"></div></div>
+    <div class="rl-chg" role="region" aria-label="Ce qui a changé dans cette version" hidden></div>
     <div class="rl-mode" id="rl-mode" role="region" aria-label="Mode d’emploi" hidden></div>
     <div class="rl-corps">
       <nav class="rl-nav" aria-label="Sommaire du livre"><button type="button" class="rl-nav-bt" aria-expanded="true" aria-controls="rl-nav-liste" title="Rentrer ou sortir le sommaire"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Sommaire</span></button>
@@ -160,7 +161,7 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
     div.style.aspectRatio = `${p.w}/${p.h}`; div.querySelector('.pg-num')?.remove();
     const m = modele(n, p); modeles.set(n, m);
     div.insertAdjacentHTML('afterbegin', `<img src="${p.i}" alt="Page ${n}" draggable="false"><div class="pg-texte">${m.lignes.map(l =>
-      `<span data-i="${l.i}" style="left:${l.x * 100}%;top:${l.y * 100}%;font-size:${l.fs}cqw;transform:scaleX(${l.sx.toFixed(3)})">${esc(l.t)}</span>`).join(' ')}</div>${(p.im || []).map(([x, y, w, h, nom]) => `<button class="pg-img" data-img="${esc(nom)}" style="left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${h * 100}%" aria-label="${esc(libImage(nom))} : la commenter"><span>Commenter cette image</span></button>`).join('')}${liensSommaire(p)}`);
+      `<span data-i="${l.i}" style="left:${l.x * 100}%;top:${l.y * 100}%;font-size:${l.fs}cqw;transform:scaleX(${l.sx.toFixed(3)})">${marquer(l, p.c)}</span>`).join(' ')}</div>${(p.im || []).map(([x, y, w, h, nom]) => `<button class="pg-img${(p.ci || []).includes(nom) ? ' neuve' : ''}" data-img="${esc(nom)}" style="left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${h * 100}%" aria-label="${esc(libImage(nom))} : la commenter"><span>Commenter cette image</span></button>`).join('')}${liensSommaire(p)}`);
     div.querySelectorAll('[data-sommaire]').forEach(b => b.onclick = e => { e.stopPropagation(); aller(+b.dataset.sommaire); });
     majPage(n); if (n === pageMot) majBlocMot();
   }
@@ -184,6 +185,37 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
       return `<button class="pg-lien" data-sommaire="${+l[5]}" style="left:${(x0 * 100 - 0.6).toFixed(2)}%;top:${(y0 * 100 - 0.3).toFixed(2)}%;width:${((x1 - x0) * 100 + 1.2).toFixed(2)}%;height:${((y1 - y0) * 100 + 0.6).toFixed(2)}%" aria-label="Aller à la page ${+l[5]}${titre ? ' : ' + esc(titre) : ''}" title="Aller à la page ${+l[5]}"></button>`;
     }).join('');
   }
+
+  // ---------- 28/12/2026 (Corentin : « voir facilement et rapidement le diff du livre ») : les pages portent, calculés à la publication
+  // (hq/comparer_versions.py), le texte nouveau (c), les images nouvelles (ci) et le nombre de passages retirés (r) depuis la dernière version lue.
+  function marquer(l, c) {
+    const M = (c || []).filter(x => x[0] === l.i); if (!M.length) return esc(l.t);
+    let s = '', k = 0; M.forEach(([, a, b]) => { s += esc(l.t.slice(k, a)) + `<mark>${esc(l.t.slice(a, b))}</mark>`; k = b; }); return s + esc(l.t.slice(k));
+  }
+  const chg = L.chg && (L.chg.pages || []).length ? L.chg : null, barreChg = el.querySelector('.rl-chg');
+  let chgOn = false, chgK = -1;
+  function majBarreChg() {
+    if (!chg) return; barreChg.hidden = !chgOn; rel.classList.toggle('voir-chg', chgOn);
+    el.querySelectorAll('[data-chg]').forEach(b => { b.setAttribute('aria-pressed', chgOn); b.classList.toggle('actif', chgOn); });
+    if (!chgOn) return;
+    const P = chg.pages, n = P[chgK];
+    barreChg.innerHTML = `<div class="rl-chg-nav"><button type="button" data-chg-va="-1" aria-label="Changement précédent" ${chgK <= 0 ? 'disabled' : ''}>‹</button><b>Page ${n}</b><span class="petit">${chgK + 1} sur ${P.length}</span><button type="button" data-chg-va="1" aria-label="Changement suivant" ${chgK >= P.length - 1 ? 'disabled' : ''}>›</button></div>
+      <p class="rl-chg-t"></p><button type="button" class="rl-chg-x" data-chg-ferme aria-label="Ne plus montrer les changements">×</button>`;
+    barreChg.querySelectorAll('[data-chg-va]').forEach(b => b.onclick = () => { const v = +b.dataset.chgVa, vues = pagesDe(courante);
+      // après un défilement à la main, on repart de la double page affichée
+      let k = chgK + v; if (!vues.includes(P[chgK])) { const s = P.findIndex(p => p > Math.max(...vues)); k = v > 0 ? (s < 0 ? P.length - 1 : s) : Math.max(0, P.filter(p => p < Math.min(...vues)).length - 1); }
+      allerChg(k); const n2 = barreChg.querySelector(`[data-chg-va="${v}"]`); (n2 && !n2.disabled ? n2 : barreChg.querySelector('[data-chg-ferme]')).focus({preventScroll: true}); });
+    barreChg.querySelector('[data-chg-ferme]').onclick = () => { chgOn = false; majBarreChg(); };
+    lirePage(n).then(p => { const t = barreChg.querySelector('.rl-chg-t'); if (!t || P[chgK] !== n || !p) return;
+      const q = []; if ((p.c || []).length) q.push('Le texte nouveau est surligné.'); if ((p.ci || []).length) q.push(p.ci.length > 1 ? 'Les images nouvelles sont encadrées.' : 'L’image nouvelle est encadrée.');
+      if (p.r) q.push(p.r > 1 ? `${p.r} passages ont été retirés ou remplacés.` : 'Un passage a été retiré ou remplacé.');
+      t.textContent = q.join(' '); }).catch(() => {});
+  }
+  function allerChg(k) { chgK = Math.max(0, Math.min(chg.pages.length - 1, k)); majBarreChg(); const pg = pageDiv(chg.pages[chgK]), pl = pg && pg.closest('.planche');
+    if (pg && pg.offsetTop > pl.querySelector('.pg').offsetTop + 40) pg.scrollIntoView({behavior: 'smooth', block: 'start'}); else aller(chg.pages[chgK]);   // téléphone : les deux pages sont l'une sous l'autre
+    annoncer(`Page ${chg.pages[chgK]}, changement ${chgK + 1} sur ${chg.pages.length}`); }
+  function basculerChg() { if (chgOn) { chgOn = false; majBarreChg(); return; } chgOn = true;
+    const ici = pagesDe(courante)[0] || 1, k = courante ? chg.pages.findIndex(n => n >= ici) : 0; allerChg(k < 0 ? chg.pages.length - 1 : k); }
 
   // ---------- zoom (01/11, Laurent) : boutons, Ctrl ou ⌘ + molette, touches + et - ; le texte sélectionnable suit (unités cqw)
   let z = 1;
@@ -921,7 +953,8 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
           <button class="btn btn-1 rl-fin-bt" data-valider>${mesOuverts() ? 'J’ai fini ma relecture' : 'Je valide mon livre'}</button>`;
       }
     } else if (etape !== 'bat' && C && C.dispo) bas = `<h2>C’est tout pour l’instant</h2><p>Vos choix et vos remarques sont enregistrés au fur et à mesure : il n’y a rien à valider ici. Nous vous écrivons dès que la suite est prête.</p>`;
-    zone.innerHTML = haut; finEl.innerHTML = bas ? `<div class="rl-fin-int${validation || finiPJ ? ' valide' : ''}">${bas}</div>` : ''; finEl.hidden = !bas;
+    if (chg) haut = `<button type="button" class="rl-pastille rl-chg-bt${chgOn ? ' actif' : ''}" data-chg aria-pressed="${chgOn}" title="Montrer ce qui a changé${chg.de ? ` depuis la ${esc(chg.de)}` : ''}">Ce qui a changé<span class="rl-long">${chg.de ? ` depuis la ${esc(chg.de)}` : ''}</span></button>` + haut;
+    zone.innerHTML = haut; zone.querySelectorAll('[data-chg]').forEach(b => b.onclick = basculerChg); finEl.innerHTML = bas ? `<div class="rl-fin-int${validation || finiPJ ? ' valide' : ''}">${bas}</div>` : ''; finEl.hidden = !bas;
     el.querySelector('.rl-aide-t').textContent = consigne;
     modeEl.innerHTML = `<div class="rl-mode-int"><button type="button" class="rl-mode-x" data-fermer aria-label="Fermer le mode d’emploi">×</button>
       <p><b>${etape === 'bat' ? 'Bon à tirer.' : etape === 'premier_jet' ? 'Premier jet.' : 'Votre livre.'}</b> ${etape === 'bat' ? 'C’est la dernière relecture : signalez ce qu’il faut encore changer, nous le corrigeons. Prenez le temps de tout relire, et validez seulement quand tout vous convient ; le PDF vous est alors remis.' : etape === 'premier_jet' ? 'Découvrez-le au calme, en prenant votre temps. Vos commentaires nous servent à préparer le bon à tirer : la version que vous relirez, que vous pourrez encore faire corriger, puis valider.' : 'Feuilletez-le et dites-nous ce que vous en pensez.'}</p>
