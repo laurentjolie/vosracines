@@ -1330,3 +1330,5 @@ body.feuil-ouvert{overflow:hidden}
 .rl-chg-n{display:inline-block;background:#FBEBC0;color:#5C4300;border-radius:8px;padding:0 7px;font-size:12px;font-weight:600;white-space:nowrap}
 @media (max-width:760px){.rl-chg{flex-wrap:nowrap}.rl-chg-pages{flex:none;width:100%}}
 @media (pointer:coarse){.rl-chg-pages button{min-width:44px;height:40px}}
+/* 29/12/2026 (Corentin : sur téléphone, « ça laisse très peu de place au contenu ») : pendant qu'on parcourt les changements, l'en-tête et la rangée des pages s'effacent ; la croix rend l'en-tête. */
+@media (max-width:760px){.relecture.voir-chg .rl-tete,.relecture.voir-chg .rl-chg-pages{display:none}.rl-chg{padding-bottom:4px}}
