@@ -224,6 +224,13 @@ footer .brand{font:500 22px var(--f-serif);color:var(--on-night)}
 </style>
 
 <style>
+.preuve{list-style:none;margin:34px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:26px}
+.preuve li{min-width:0;display:flex;flex-direction:column;gap:12px}.preuve li>b{font-weight:600;font-size:21px}
+.pv-cadre{height:360px;border:1px solid var(--line);border-radius:4px;overflow:hidden;background:#FBF7EE;box-shadow:0 18px 40px -28px rgba(42,35,29,.55)}
+.pv-mot{display:flex;flex-direction:column;justify-content:center;gap:16px;padding:26px;border-left:4px solid var(--gold);background:var(--card)}.pv-mot p{font-size:25px;line-height:1.35;font-style:italic}.pv-mot small{font:14.5px var(--f-ui);color:var(--ink-soft)}
+.pv-cadre img{display:block;width:100%;height:100%}.pv-acte img{object-fit:cover;object-position:0 100%}.pv-page img{object-fit:contain}
+.pv-suite{margin-top:24px;color:var(--ink-soft);max-width:70ch}
+@media (max-width:900px){.preuve{grid-template-columns:1fr}.pv-mot{height:auto}.pv-cadre.pv-page{height:440px}}
 .gifts{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:34px}
 .gift{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--gold);padding:20px 20px 18px;border-radius:3px;min-width:0}
 .gift b{display:block;font-weight:600;font-size:21px}
@@ -409,15 +416,18 @@ dialog.loupe button{display:inline-block;margin:0;min-height:48px;padding:0 22px
       <p class="ae-plein"><a href="espace/exemple.html" target="_blank" rel="noopener">Ouvrir en plein écran</a></p>
     </div>
   </section>
-  <section>
+  <!-- 29/12/2026 (Laurent : « quelque chose de meilleure qualité au final, mais je ne sais pas très bien comment le mettre en avant ») : la relecture et la recherche
+       montrées sur un exemple. Remplace « Un cadeau qui ne ressemble à aucun autre » (copie index.html.avant-preuve-2912). -->
+  <section id="relecture">
     <div class="wrap">
-      <p class="rub">À qui l'offrir</p>
-      <h2>Un cadeau qui ne ressemble à aucun autre.</h2>
-      <div class="gifts">
-        <div class="gift"><b>Unique</b><span>Écrit pour une famille, avec ses noms, ses villages, ses métiers.</span></div>
-        <div class="gift"><b>Émouvant</b><span>La signature d'un arrière-grand-père au bas d'un acte, le village dont on avait seulement entendu le nom : on le lit ensemble, et on se le raconte.</span></div>
-        <div class="gift"><b>Qui reste</b><span>Relié, si vous le voulez, il ressort aux réunions de famille et se transmet aux enfants.</span></div>
-      </div>
+      <p class="rub">Ce qui fait la différence</p>
+      <h2>Vous racontez, nous vérifions, le livre s’enrichit.</h2>
+      <ol class="preuve">
+        <li><b>Vous commentez, page par page</b><div class="pv-cadre pv-mot"><p>« Dans la famille, on disait que Louis avait sauvé son lieutenant à Verdun. C’est vrai ? »</p><small>Un commentaire, dans la relecture en ligne</small></div></li>
+        <li><b>Nous cherchons la preuve</b><div class="pv-cadre pv-acte"><img src="img/preuve-matricule.jpg" width="900" height="728" loading="lazy" alt="Fiche matricule de Louis Moreau, soldat de la classe 1913"></div></li>
+        <li><b>Le livre gagne une page</b><div class="pv-cadre pv-page"><img src="exemple/pages/p-14.jpg" width="760" height="1077" loading="lazy" alt="La page du livre : « Il aurait sauvé son lieutenant », avec la fiche matricule et le récit"></div></li>
+      </ol>
+      <p class="pv-suite">Quand un acte n’est pas en ligne, nous écrivons à la mairie ou aux archives. Vous relisez deux fois, et rien ne s’imprime sans votre accord. <i>Exemple tiré du livre d’une famille imaginaire, document reconstitué.</i></p>
     </div>
   </section>
 
