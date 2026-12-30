@@ -431,7 +431,7 @@ body:has(.bandeau-admin:not(.statique)) .page{padding-top:124px}
 .or-titre input[type=text]{min-height:44px;font:16px var(--f-ui);border:1.5px solid var(--line-strong);border-radius:8px;padding:0 10px;margin-top:4px}
 .or-reco{align-self:flex-start;background:var(--accent-2);color:#2E2117;font:700 14px var(--f-ui);padding:2px 9px;border-radius:10px;margin:0 0 4px}
 .or-carte{position:relative}
-.or-carte .or-reco{position:absolute;top:8px;left:8px;margin:0;box-shadow:var(--shadow)}
+
 @media (max-width:719px){.or-titres{grid-template-columns:1fr}}
 
 /* 01/11 : couverture « autre chose », bloc « feuilleter et commenter » bien visible */
@@ -1025,7 +1025,7 @@ details[open]>summary .ch-plie::after{content:"Refermer ▴"}
 .chantiers .ch-ajout .rangee{display:flex;gap:8px}
 .chantiers .ch-ajout input{flex:1;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font:inherit}
 .ch-liste{list-style:none;padding:0;margin:0 0 18px}
-.ch-t{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:8px}
+.ch-liste .ch-t{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:8px}
 .ch-l1{display:flex;gap:10px;align-items:baseline}
 .ch-l1 b{flex:1}
 .ch-id{font-variant-numeric:tabular-nums;color:var(--ink-soft);font-size:13px}
@@ -1291,7 +1291,7 @@ body.feuil-ouvert{overflow:hidden}
 .etapes-admin{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:10px 0 18px}
 .et-col{background:var(--bg-2,rgba(42,35,29,.05));border-radius:10px;padding:10px}.et-col h3{font-size:15px;margin:0 0 8px}
 .et-chip{display:block;width:100%;text-align:left;border:1px solid var(--line,rgba(42,35,29,.16));background:var(--paper,#fff);border-radius:6px;padding:5px 8px;margin:4px 0;font-size:14px;cursor:pointer}
-.et-chip.gratuit{opacity:.7}
+.et-chip.gratuit{opacity:.85}
 @media (max-width:700px){.af-item{grid-template-columns:24px 1fr}.af-age,.af-bt{grid-column:2}}
 
 /* 22/12/2026 : accueil de l'admin, deuxième version (période, paiements) et onglets lisibles en portrait */
@@ -1345,3 +1345,35 @@ body.feuil-ouvert{overflow:hidden}
 @media (pointer:coarse){.rl-chg-pages button{min-width:44px;height:40px}}
 /* 29/12/2026 (Corentin : sur téléphone, « ça laisse très peu de place au contenu ») : pendant qu'on parcourt les changements, l'en-tête et la rangée des pages s'effacent ; la croix rend l'en-tête. */
 @media (max-width:760px){.relecture.voir-chg .rl-tete,.relecture.voir-chg .rl-chg-pages{display:none}.rl-chg{padding-bottom:4px}}
+
+/* ---------- 30/12/2026 : audit de l'application sur le téléphone de Laurent */
+/* la taille de police du téléphone (app.js, taillePolice) : les textes à lire grandissent, pas les pages du livre ni l'arbre */
+.grande-police :is(.page,.porte,.fiche>*,.acte-vue>*,.rl-amont,.rl-aval,.rl-situ,.rl-fin,.rl-notes>*,.rl-mode>*,.menu-compte ul,.or-fenetre>*,.legende .corps>*,.rl-nav-liste){zoom:var(--police,1)}
+/* un tableau large défile dans son cadre : il élargissait toute la page et poussait le menu du compte hors de l'écran */
+.defile{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.page section,.page{min-width:0}
+.adm-nom{cursor:pointer;-webkit-user-select:none;user-select:none}
+.ch-val.fac{color:var(--ink-soft);font-weight:500}
+@media (max-width:560px){
+  .livre .rangee .btn{width:100%}
+  .ch-bloc>details>summary .ch-plie::after{content:"▾";font-size:20px}
+  .ch-bloc>details[open]>summary .ch-plie::after{content:"▴"}
+}
+/* le livre feuilleté, au téléphone : titre et fermeture en haut, une seule rangée pour les pages ; toucher la page l'agrandit */
+.feuil-x{order:1;margin-left:6px}
+.feuil-nav,.feuil-outils{order:0}
+@media (max-width:700px){
+  .feuil-barre{gap:8px;padding:8px 10px}
+  .feuil-titre{flex:1 1 0;order:0}
+  .feuil-outils{order:1}.feuil-x{order:2;margin-left:0}
+  .feuil-nav{order:3;flex:1 0 100%}
+  .feuil-z{display:none}
+  .feuil-curseur{flex:1 1 0;width:0;min-width:48px}
+  .feuil-num{flex:0 1 auto;max-width:96px;line-height:1.2}
+  .feuil button{min-width:44px;height:44px}
+}
+@media (max-width:560px){
+  .grande-police .page{padding-left:12px;padding-right:12px}
+  .grande-police .admin .rail{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .grande-police .or-reco{font-size:12px;padding:2px 6px}
+}

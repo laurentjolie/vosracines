@@ -1,9 +1,10 @@
 // Vos Racines : espace client (29/10/2026). Connexion par lien d'accès reçu par e-mail (Firebase Auth, lien généré sur HQ
 // et envoyé par l'archiviste), arbres en lecture selon le compte, menu administrateur.
 import {FIREBASE, EMULATEURS, CONTACT, VAPID} from './config.js';
+import {oublierCouches} from './retour.js';
 import {creerArbre, nomComplet} from './arbre.js';
 import {ouvrirRelecture, telechargerPdf, etatLivre} from './relecture.js';
-import {ouvrirOrientation} from './orientation.js';
+import {ouvrirOrientation, joli} from './orientation.js';
 import {ouvrirSuivi} from './suivi.js';
 
 const $app = document.getElementById('app');
@@ -27,6 +28,15 @@ const LOGO = `<a class="logo" href="./"><img src="../img/sceau-simple.svg?v=paul
 const INSTALLEE = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
 // 18/11/2026 : le service worker est revérifié à chaque ouverture (icônes de notification, nouvelles versions)
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).then(r => r.update()).catch(() => {});
+// 30/12/2026 (audit sur téléphone) : l'espace ignorait la taille de police choisie dans les réglages du téléphone. Elle est lue ici
+// (env(preferred-text-scale), Chrome sur Android) et agrandit les textes à lire, sans toucher aux pages du livre ni à l'arbre.
+function taillePolice() {
+  const p = document.createElement('div'); p.style.cssText = 'position:absolute;visibility:hidden;width:calc(100px * env(preferred-text-scale, 1))'; document.body.append(p);
+  const v = Math.max(1, Math.min(1.4, (+params.get('police') || p.getBoundingClientRect().width / 100 || 1))); p.remove();
+  document.documentElement.style.setProperty('--police', v > 1.04 ? String(Math.round(v * 100) / 100) : '1');
+  document.documentElement.classList.toggle('grande-police', v > 1.04);
+}
+try { taillePolice(); document.addEventListener('visibilitychange', () => { if (!document.hidden) taillePolice(); }); } catch (e) {}
 const lire = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const ecrire = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
 
@@ -45,11 +55,13 @@ function allege(x, viv = vivantsDe([x])) {
 // une lecture qui échoue, ou qui ne répond pas en 25 secondes, recharge la page une fois d'elle-même ; si cela recommence dans les
 // deux minutes, l'erreur remonte et s'affiche. Sans sessionStorage, pas de rechargement : il pourrait tourner en rond.
 const aRecharge = () => { try { return Date.now() - (+sessionStorage.getItem('vr-recharge') || 0) < 12e4; } catch (e) { return true; } };
+// 30/12/2026 (audit sur téléphone) : sans réseau, on le dit tout de suite, au lieu d'attendre 25 secondes puis de recharger
+const horsLigne = () => navigator.onLine === false;
 async function tenir(lecture) {
   let t;
-  try { return await Promise.race([lecture, new Promise((_, ko) => { t = setTimeout(() => ko(new Error('pas de réponse')), aRecharge() ? 6e4 : 25e3); })]); }
+  try { if (horsLigne()) { lecture.catch(() => {}); throw new Error('hors ligne'); } return await Promise.race([lecture, new Promise((_, ko) => { t = setTimeout(() => ko(new Error('pas de réponse')), aRecharge() ? 6e4 : 25e3); })]); }
   catch (e) {
-    if (DEV || aRecharge()) throw e;
+    if (DEV || horsLigne() || aRecharge()) throw e;
     try { sessionStorage.setItem('vr-recharge', String(Date.now())); } catch (x) { throw e; }
     console.warn(e); location.reload(); return new Promise(() => {});
   } finally { clearTimeout(t); }
@@ -454,7 +466,17 @@ const memArbre = {}, memLivre = {};
 function retenir() {
   const st = history.state || {};
   if (st.p === 'arbre' && st.ar) memArbre[st.id + '|' + st.v] = st.ar;
+  if (st.p === 'accueil' || st.p === 'admin') noterHaut();
   if (st.p === 'relire' && st.pl != null) memLivre[st.id] = {planche: st.pl, z: st.z, anc: st.anc, off: st.off};
+}
+// 30/12/2026 (audit sur téléphone) : en revenant à l'accueil ou à l'administration, on retrouve la page là où on l'avait laissée.
+try { history.scrollRestoration = 'manual'; } catch (e) {}
+let hautK = 0;
+function noterHaut() { clearTimeout(hautK); const st = history.state || {}; if (st.p === 'accueil' || st.p === 'admin') try { history.replaceState({...st, y: Math.round(scrollY)}, ''); } catch (e) {} }
+addEventListener('scroll', () => { clearTimeout(hautK); if (!restauration) hautK = setTimeout(noterHaut, 250); }, {passive: true});
+function reprendreHaut(y) {   // la page se remplit au fil des lectures : on réessaie un court moment, et on s'arrête au premier geste
+  if (!y) return; let n = 0, stop = false; const fin = () => { stop = true; }; ['touchstart', 'wheel', 'keydown'].forEach(t => addEventListener(t, fin, {once: true, passive: true}));
+  const f = () => { if (stop) return; scrollTo(0, y); if (Math.abs(scrollY - y) > 2 && n++ < 12) setTimeout(f, 150); }; f();
 }
 function marquer(etat) {
   etat = {...etat, vc: vuComme || ''};
@@ -464,6 +486,7 @@ function marquer(etat) {
   if (restauration) { cleCourante = k; return; }
   if (k === cleCourante) return;
   if (!restauration && etat.id && ['relire', 'arbre', 'orienter'].includes(etat.p) && S.lu && !vuComme) S.lu(etat.id, etat.p);
+  oublierCouches();
   if (cleCourante === null) history.replaceState(etat, ''); else history.pushState(etat, '');
   cleCourante = k;
 }
@@ -488,9 +511,10 @@ addEventListener('popstate', async e => {
 async function restaurer(st) {
   restauration = true;
   try {
+    if (U && !U.prenom) U.prenom = U.admin ? 'Laurent' : ((await S.compte(U.email).catch(() => null)) || {}).prenom || '';   // 30/12/2026 : page rechargée, « Bonjour Laurent » devenait « Mon compte »
     vuComme = st.vc || null;
-    if (st.p === 'admin') await pageAdmin(st.o);
-    else if (st.p === 'accueil') { arbreActif = null; await accueil(); }
+    if (st.p === 'admin') { await pageAdmin(st.o); reprendreHaut(st.y); }
+    else if (st.p === 'accueil') { arbreActif = null; await accueil(); reprendreHaut(st.y); }
     else if (st.p === 'arbre') await ouvrirArbre(st.id, st.v);
     else {
       const m = await S.meta(st.id); if (!m) { restauration = false; return accueil(); }
@@ -506,7 +530,7 @@ const ICONE_LIVRE = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden
 const ICONE_ARBRE = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="9" y="15" width="6" height="5" rx="1"/><rect x="3" y="4" width="6" height="5" rx="1"/><rect x="15" y="4" width="6" height="5" rx="1"/><path d="M6 9v2.5h12V9M12 11.5V15"/></svg>';
 function barre(titre = '', selecteur = '', bascule = '') {
   const prenom = U.prenom || '';
-  return `<header class="barre">${LOGO}<div class="titre-livre">${esc(titre)}</div>${selecteur}${bascule}
+  return `<header class="barre">${LOGO}<div class="titre-livre">${joli(titre)}</div>${selecteur}${bascule}
     <div class="menu-compte" style="min-width:0"><button style="display:flex;align-items:center;gap:.3em;max-width:100%" aria-expanded="false" aria-haspopup="true"><span style="overflow:hidden;text-overflow:ellipsis">${prenom ? 'Bonjour ' + esc(prenom) : 'Mon compte'}</span> ▾</button>
     <ul hidden>
 ${U.admin ? `<li><button data-m="admin">Administration</button></li>
@@ -569,7 +593,9 @@ async function accueil() {
   try {
     c = await tenir(S.compte(email));
     metas = (await tenir(Promise.all((c.arbres || []).map(id => S.meta(id).catch(e => { if (e && e.code === 'permission-denied') return null; throw e; }))))).filter(Boolean);
-  } catch (e) { console.error(e); $app.innerHTML = barre() + `<main class="page"><p>Votre espace n’a pas pu s’ouvrir. Réessayez dans un instant, ou écrivez-nous à <a href="mailto:${CONTACT}">${CONTACT}</a>.</p></main>`; brancherBarre(); return; }
+  } catch (e) { console.error(e);
+    if (horsLigne()) { $app.innerHTML = barre() + '<main class="page"><p><b>Pas de connexion internet.</b> Votre espace s’ouvrira tout seul dès qu’elle reviendra.</p></main>'; brancherBarre(); addEventListener('online', () => setTimeout(accueil, 500), {once: true}); return; }
+    $app.innerHTML = barre() + `<main class="page"><p>Votre espace n’a pas pu s’ouvrir. Réessayez dans un instant, ou écrivez-nous à <a href="mailto:${CONTACT}">${CONTACT}</a>.</p></main>`; brancherBarre(); return; }
   if (!vuComme) U.prenom = c.prenom || '';
   // 02/11/2026 (D1) : un bon à tirer validé donne le PDF, même si la relecture a été refermée
   await Promise.all(metas.filter(m => m.livre && m.livre.etape === 'bat').map(async m => { m.validation = await S.validation(m.id).catch(() => null); }));
@@ -592,7 +618,7 @@ async function accueil() {
     const b = {
       achat: achat ? `<a class="btn btn-2" data-achat="${esc(m.id)}" href="${esc(achat)}">Continuer et écrire le livre, 49 €</a>` : '',
       arbre: `<button class="btn ${princ === 'arbre' ? 'btn-1' : ''}" data-o="${esc(m.id)}">Ouvrir l’arbre généalogique</button>`,
-      livre: accesLivre(m) ? `<button class="btn ${princ === 'livre' ? 'btn-1' : 'btn-2'}" data-livre="${esc(m.id)}">${ICONE_LIVRE}${libLivre(m)}</button>` : '',
+      livre: accesLivre(m) ? `<button class="btn ${princ === 'livre' ? 'btn-1' : m.validation ? '' : 'btn-2'}" data-livre="${esc(m.id)}">${ICONE_LIVRE}${libLivre(m)}</button>` : '',
       feuil: pdfPret(m) && m.livre.pages > 0 ? `<button class="btn btn-1" data-feuil="${esc(m.id)}">${ICONE_LIVRE}Feuilleter mon livre</button>` : '',   // 03/12 : fusion avec l'audit UX
       pdf: pdfPret(m) ? `<button class="btn ${pdfPret(m) && m.livre.pages > 0 ? '' : 'btn-1'}" data-pdf="${esc(m.id)}">Télécharger le livre (PDF)</button>` : '',
       partager: !vuComme ? `<button class="btn" data-partager="${esc(m.id)}">Partager l’arbre</button>` : '',
@@ -607,14 +633,13 @@ async function accueil() {
       <p>C’est ici que l’histoire de votre famille prend forme : l’arbre généalogique d’abord, puis le livre, que nous relisons ensemble. Prenez votre temps, tout se garde.</p></div></div>
     <h2 class="titre-livres">${metas.length > 1 ? 'Vos livres' : 'Votre livre'}</h2>
     ${params.get('exemplaires') === 'merci' ? '<p class="etat-livre valide">Merci, votre commande d’exemplaires est bien reçue. Vous recevez une confirmation par e-mail, puis le lien de suivi dès l’expédition.</p>' : ''}
-    ${metas.length ? `<div class="grille">${metas.map(m => `<article class="livre"><h2>${esc(m.titre)}</h2><p class="st">${esc(m.sous_titre || '')}</p>${frise(m)}
+    ${metas.length ? `<div class="grille">${metas.map(m => `<article class="livre"><h2>${joli(m.titre)}</h2><p class="st">${joli(m.sous_titre || '')}</p>${frise(m)}
       <div class="chiffres"><div><b>${m.n_ancetres || 0}</b><span>ancêtres</span></div><div><b>${m.n_personnes || 0}</b><span>personnes</span></div><div><b>${m.generations || 0}</b><span>générations</span></div></div>
       ${accesLivre(m) && aFaire(m) ? `<p class="etat-livre attend">${esc(ouEnEst(m))}</p>` : ''}
       <div class="rangee">${boutons(m)}</div>
       ${accesLivre(m) && ouEnEst(m) && !aFaire(m) ? `<p class="etat-livre">${esc(ouEnEst(m))}</p>` : ''}
-      ${m.validation ? `<p class="maj">Validé le ${esc(dateFr(m.validation.quand))}.</p>` : ''}
       ${pdfPret(m) && !vuComme ? blocExemplaires(m) : ''}
-      <p class="maj">Mis à jour le ${esc(dateFr(m.maj))}</p></article>`).join('')}</div>`
+      <p class="maj">${m.validation ? `Validé le ${esc(dateFr(m.validation.quand))} · ` : ''}${m.validation ? 'mis' : 'Mis'} à jour le ${esc(dateFr(m.maj))}</p></article>`).join('')}</div>`
     : c.inscription ? `<p><b>Votre inscription est confirmée.</b> Notre archiviste vous écrit par e-mail pour rassembler ce que vous savez de la famille. Votre arbre généalogique apparaîtra ici dès qu’il comptera une dizaine d’ancêtres.</p><p>Une question ? <a href="mailto:${CONTACT}">${CONTACT}</a></p>`
     : `<p>Votre arbre n’est pas encore en ligne. Nous vous écrirons dès qu’il le sera. Une question ? <a href="mailto:${CONTACT}">${CONTACT}</a></p>`}
     ${metas.length ? `<p class="mot-fin">Un souvenir, une photo, une question ? Écrivez-nous à <a href="mailto:${CONTACT}">${CONTACT}</a> : nous lisons tout et nous vous répondons.</p>` : ''}</main>`;
@@ -742,7 +767,7 @@ async function livre(meta, admin, pos = null) {
   $app.querySelector('[data-bascule]').onclick = () => ouvrirArbre(meta.id, vArbre);
 }
 const relecture = livre;
-const dateFr = d => { if (!d) return ''; const x = new Date(d); return isNaN(x) ? d : x.toLocaleDateString('fr-FR', {day: 'numeric', month: 'long', year: 'numeric'}); };
+const dateFr = d => { if (!d) return ''; const x = new Date(d); return isNaN(x) ? d : x.toLocaleDateString('fr-FR', {day: 'numeric', month: 'long', year: 'numeric'}).replace(/^1 /, '1er '); };
 
 // 18/12/2026 (Laurent) : dossier des actes. Chaque acte envoyé par mail (abonnement « Un ancêtre par semaine ») y entre :
 // liste JSON dans arbres/<id>/images/_actes, image dans arbres/<id>/images/<img>, écrits depuis HQ (tools/archiviste/abonnements.py).
@@ -1078,7 +1103,7 @@ async function pageAccueil() {
       <div class="visites" id="visites"></div>
       <div class="paiements" id="paiements"></div>
       <div class="inscrits" id="inscrits"></div>
-      <h2 class="sv-h2">Où en est chaque client</h2><p class="petit">Un clic ouvre ses échanges. En gris : parcours gratuit ; 🎁 : cadeau.</p><div class="etapes-admin">${colonnes || '<p class="petit">Pas encore calculé par HQ.</p>'}</div>
+      <h2 class="sv-h2">Où en est chaque client</h2><p class="petit">Un clic ouvre ses échanges. En gris : parcours gratuit. 🎁 : cadeau.</p><div class="etapes-admin">${colonnes || '<p class="petit">Pas encore calculé par HQ.</p>'}</div>
       <h2 class="sv-h2">Sujets à traiter${items.length ? ` <span class="petit">${items.length}</span>` : ''}</h2>
       ${A ? (items.length ? groupes : '<p>Rien en attente.</p>') + `<p class="petit">Calculé sur HQ le ${esc(dateFr(A.maj || ''))}${A.maj ? ' à ' + esc(String(A.maj).slice(11, 16)) : ''} (toutes les dix minutes).</p>` : '<p>La liste n’est pas encore publiée par HQ.</p>'}
     </section></div></main>`;
@@ -1152,7 +1177,7 @@ async function pageAdmin(onglet) {
   const court = a => { if (!a) return 'aucun arbre'; const L = a.livre || {}, v = L.version ? ' ' + L.version : '';
     if (L.etape === 'bat') return a.validation ? `BAT${v} validé` : `BAT${v} à valider`;
     if (L.etape === 'premier_jet') return `premier jet${v}`;
-    return `${a.n_ancetres || 0} ancêtres`; };
+    return `${a.n_ancetres || 0} ancêtre${a.n_ancetres > 1 ? 's' : ''}`; };
   const actionsArbre = (a, seul) => `<div class="adm-info"><b>${esc(a.titre)}</b> ${esc(a.sous_titre || '')} · ${a.n_ancetres || 0} ancêtres${a.maj ? ' · ' + esc(new Date(a.maj).toLocaleDateString('fr-FR')) : ''}${a.livre ? `<br>Livre : ${esc(etatLivre(a))}` : ''}</div>
     <button data-o="${esc(a.id)}" data-v="admin">Ouvrir</button><button data-o="${esc(a.id)}" data-v="client">Vue client</button>${a.livre || a.proposition || a.orientation ? `<button data-rl="${esc(a.id)}">Livre${[a.livre && a.relecture ? 'relecture ouverte' : '', a.orientation ? 'choix ouverts' : ''].filter(Boolean).length ? ` (${[a.livre && a.relecture ? 'relecture ouverte' : '', a.orientation ? 'choix ouverts' : ''].filter(Boolean).join(', ')})` : ''}</button>` : ''}`;
   const ligne = (nom, sousTitre, a, valide, menu, f, ferme) => `<li class="adm-client" data-f="${esc(f)}"><div class="adm-ligne">
@@ -1176,7 +1201,7 @@ async function pageAdmin(onglet) {
   $app.innerHTML = barre() + `<main class="page large"><div class="admin">
     ${rail(onglet)}
     <section>${onglet === 'archiviste' ? `<h1>Échanges</h1>${blocTravail(travail)}<div id="suivi"></div>` : `<h1>Clients</h1>
-      <div class="outils"><label class="cache-visuel" for="filtre">Rechercher</label><input id="filtre" type="search" placeholder="Nom, adresse, titre…"></div>
+      <div class="outils"><label class="cache-visuel" for="filtre">Rechercher</label><input id="filtre" type="search" placeholder="Nom, adresse, titre…"></div><p class="petit" id="filtre-vide" hidden>Aucun client ne correspond.</p>
       <ul class="adm-clients">${clients.map(ligneClient).join('')}</ul>
       ${orphelins.length ? `<h2 class="sv-h2">Arbres sans client</h2><ul class="adm-clients">${orphelins.map(a => ligne(a.titre, court(a), a, a.validation, actionsArbre(a, true), (a.titre + ' ' + (a.sous_titre || '')).toLowerCase())).join('')}</ul>` : ''}
       <div class="lectures" id="lectures"></div>
@@ -1193,7 +1218,7 @@ async function pageAdmin(onglet) {
   if (le && S.lectures) S.lectures(new Date(Date.now() - 14 * 864e5), arbres.map(a => a.id)).then(L => {
     const titre = id => (arbres.find(a => a.id === id) || {}).titre || id, quoi = {relire: 'livre', arbre: 'arbre', orienter: 'orientation'};
     L.sort((a, b) => b.derniere.localeCompare(a.derniere));
-    le.innerHTML = `<h2 class="sv-h2">Lectures des 14 derniers jours</h2>` + (L.length ? `<table class="adm-visites"><thead><tr><th>Qui</th><th>Livre</th><th>Dernière fois</th><th>Jours d’ouverture</th><th>Doubles pages vues</th><th>Temps de lecture</th></tr></thead><tbody>${L.map(x => `<tr><td>${esc(x.email)}</td><td>${esc(titre(x.arbre))}</td><td>${esc(new Date(x.derniere).toLocaleString('fr-FR', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}))} (${esc(quoi[x.vue] || x.vue || '')})</td><td>${(x.jours || []).length}</td><td>${x.planches ? `${(x.vues || []).length} sur ${x.planches}` : '·'}</td><td>${tempsLecture(x.temps)}</td></tr>`).join('')}</tbody></table>` : '<p class="petit">Aucune lecture notée pour l’instant (mesure en place depuis le 28/11).</p>');
+    le.innerHTML = `<h2 class="sv-h2">Lectures des 14 derniers jours</h2>` + (L.length ? `<div class="defile"><table class="adm-visites"><thead><tr><th>Qui</th><th>Livre</th><th>Dernière fois</th><th>Jours d’ouverture</th><th>Doubles pages vues</th><th>Temps de lecture</th></tr></thead><tbody>${L.map(x => `<tr><td>${esc(x.email)}</td><td>${esc(titre(x.arbre))}</td><td>${esc(new Date(x.derniere).toLocaleString('fr-FR', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}))} (${esc(quoi[x.vue] || x.vue || '')})</td><td>${(x.jours || []).length}</td><td>${x.planches ? `${(x.vues || []).length} sur ${x.planches}` : '·'}</td><td>${tempsLecture(x.temps)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="petit">Aucune lecture notée pour l’instant (mesure en place depuis le 28/11).</p>');
   }).catch(e => { console.warn(e); le.innerHTML = ''; });
   $app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => pageAdmin(b.dataset.t));
   // un seul menu « ⋯ » ouvert à la fois ; il se referme après une action ou un clic ailleurs
@@ -1207,7 +1232,10 @@ async function pageAdmin(onglet) {
   pageAdmin.client = null;
   $app.querySelectorAll('[data-suivi]').forEach(b => b.onclick = () => { pageAdmin.client = b.dataset.suivi; pageAdmin('archiviste'); });
   const fl = $app.querySelector('#filtre');
-  if (fl) fl.oninput = () => { const q = fl.value.toLowerCase(); $app.querySelectorAll('[data-f]').forEach(li => li.hidden = !li.dataset.f.includes(q)); };
+  if (fl) fl.oninput = () => { const q = sansAcc(fl.value).trim(); let n = 0; $app.querySelectorAll('[data-f]').forEach(li => { li.hidden = !sansAcc(li.dataset.f).includes(q); if (!li.hidden) n++; });
+    const v = $app.querySelector('#filtre-vide'); if (v) v.hidden = n > 0; };
+  // 30/12/2026 (audit sur téléphone) : toucher la ligne ouvre le menu du client ; avant, Chrome proposait une recherche Google sur le mot touché
+  $app.querySelectorAll('.adm-nom').forEach(s => s.onclick = e => { const d = s.parentElement.querySelector('.adm-menu'); if (!d || String(getSelection())) return; e.stopPropagation(); d.open = !d.open; });
   if (fl && pageAdmin.filtre) { fl.value = pageAdmin.filtre; fl.oninput(); } pageAdmin.filtre = null;   // 22/12/2026 : clic sur une inscription de l'accueil
   $app.querySelectorAll('[data-insc]').forEach(b => b.onclick = () => { if (!fl) return; fl.value = b.dataset.insc; fl.oninput(); fl.scrollIntoView({behavior: 'smooth', block: 'start'}); });
   const fc = $app.querySelector('#fc');

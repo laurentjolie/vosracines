@@ -3,6 +3,8 @@
 // copie du site, couverture souple). Barre : début, page précédente, curseur des pages, suivante, fin, zoom au clic (x2, x3, x4),
 // plein écran, PDF, fermer. Loupe au survol (souris) ; clic : zoom à l'endroit visé, la souris (ou le doigt) promène le zoom.
 // Les pages viennent de S.page (les mêmes images que la relecture), chargées autour de la page affichée.
+import {ouvrirCouche} from './retour.js';
+const TACTILE = matchMedia('(hover: none)').matches;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 let chargement = null;
 function bibliotheque() {
@@ -16,6 +18,7 @@ export async function ouvrirFeuilleter(meta, S, opts = {}) {
   const el = document.createElement('div'); el.className = 'feuil'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Feuilleter ' + titre);
   el.innerHTML = `<div class="feuil-barre">
       <b class="feuil-titre">${esc(titre)}</b>
+      <button type="button" data-f="fermer" class="feuil-x" aria-label="Fermer le livre">✕</button>
       <div class="feuil-nav">
         <button type="button" data-f="debut" title="Revenir au début" aria-label="Revenir au début">⏮</button>
         <button type="button" data-f="prec" aria-label="Page précédente">‹</button>
@@ -29,7 +32,6 @@ export async function ouvrirFeuilleter(meta, S, opts = {}) {
         <span class="feuil-z" role="group" aria-label="Niveau de zoom au clic">${[2, 3, 4].map(x => `<button type="button" data-z="${x}" aria-pressed="${x === 3}">×${x}</button>`).join('')}</span>
         <button type="button" data-f="ecran" title="Plein écran">⛶</button>
         ${opts.pdf ? '<button type="button" data-f="pdf">PDF</button>' : ''}
-        <button type="button" data-f="fermer" class="feuil-x" aria-label="Fermer">✕</button>
       </div>
     </div>
     <div class="feuil-scene"><div class="feuil-cadre"><div class="feuil-livre">${Array.from({length: N}, (_, k) => `<div class="feuil-pg"><img alt="Page ${k + 1}" data-n="${k + 1}"></div>`).join('')}</div></div></div>
@@ -59,21 +61,25 @@ export async function ouvrirFeuilleter(meta, S, opts = {}) {
     const large = W >= 700; let pw = Math.floor(large ? Math.min(W / 2, H / ratio) : Math.min(W, H / ratio)); pw = Math.max(pw, 180);
     const ph = Math.round(pw * ratio); cadre.style.width = (large ? 2 * pw : pw) + 'px'; cadre.style.height = ph + 'px';
     pf = new St.PageFlip(cadre.querySelector('.feuil-livre'), {width: pw, height: ph, size: 'fixed', showCover: true, usePortrait: !large, autoSize: false,
-      maxShadowOpacity: 0.35, mobileScrollSupport: false, flippingTime: 700, startPage: ici, disableFlipByClick: true, showPageCorners: true});
-    pf.loadFromHTML(cadre.querySelectorAll('.feuil-pg')); pf.on('flip', maj); pf.on('changeOrientation', maj); maj(); w0 = innerWidth;
+      maxShadowOpacity: 0.35, mobileScrollSupport: false, flippingTime: 700, startPage: ici, disableFlipByClick: true, showPageCorners: !TACTILE});
+    pf.loadFromHTML(cadre.querySelectorAll('.feuil-pg'));
+    // au doigt, un glisser lent tourne aussi la page (la bibliothèque n'acceptait que moins d'un quart de seconde)
+    try { pf.getUI().swipeTimeout = 1500; } catch (e) {}
+    pf.on('flip', maj); pf.on('changeOrientation', maj); maj(); w0 = innerWidth;
     const lp = document.createElement('div'); lp.className = 'feuil-loupe'; cadre.appendChild(lp);
   }
   monter();
-  const aller = n => { if (!pf) return; pf.turnToPage(Math.max(0, Math.min(N - 1, n))); maj(); };
+  const aller = n => { if (!pf) return; fermerZoom(); pf.turnToPage(Math.max(0, Math.min(N - 1, n))); maj(); };
   el.querySelector('.feuil-barre').addEventListener('click', e => {
     const b = e.target.closest('[data-f], [data-z]'); if (!b) return;
     if (b.dataset.z) { X = +b.dataset.z; el.querySelectorAll('[data-z]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); return; }
     const f = b.dataset.f;
-    if (f === 'debut') aller(0); if (f === 'fin') aller(N - 1); if (f === 'prec') pf.flipPrev(); if (f === 'suiv') pf.flipNext();
+    if (f === 'debut') aller(0); if (f === 'fin') aller(N - 1); if (f === 'prec') tourner(-1); if (f === 'suiv') tourner(1);
     if (f === 'ecran') { if (document.fullscreenElement) document.exitFullscreen(); else el.requestFullscreen?.().catch(() => {}); }
     if (f === 'pdf' && opts.pdf) opts.pdf(b);
     if (f === 'fermer') fermer();
   });
+  const tourner = sens => { fermerZoom(); if (sens < 0) pf.flipPrev(); else pf.flipNext(); };
   curseur.addEventListener('input', () => aller(+curseur.value - 1));
   // ---- page sous le pointeur, loupe, zoom
   function pageSous(x, y) {
@@ -93,9 +99,9 @@ export async function ouvrirFeuilleter(meta, S, opts = {}) {
     const u = Math.min(1, Math.max(0, (cx - r.left) / r.width)), v = Math.min(1, Math.max(0, (cy - r.top) / r.height));
     let bx = (cx - c.left) - u * W, by = (cy - c.top) - v * H; bx = Math.min(0, Math.max(c.width - W, bx)); by = Math.min(0, Math.max(c.height - H, by));
     z.el.style.backgroundSize = `${W}px ${H}px`; z.el.style.backgroundPosition = `${bx}px ${by}px`; }
-  let dep = null;
+  let dep = null, finZoom = null;
   function ouvrirZoom(p, cx, cy) {
-    zoomOuvert = true; const lp = cadre.querySelector('.feuil-loupe'); if (lp) lp.style.display = 'none';
+    zoomOuvert = true; finZoom = ouvrirCouche(() => { finZoom = null; fermerZoom(); }); const lp = cadre.querySelector('.feuil-loupe'); if (lp) lp.style.display = 'none';
     try { window.vrMesure && window.vrMesure('feuilleter_zoom', {arbre: meta.id, page: p.k + 1, x: X}); } catch (e) {}
     const zz = document.createElement('div'); zz.className = 'feuil-zoom'; zz.innerHTML = '<button type="button" class="feuil-zx" aria-label="Fermer le zoom">✕</button>';
     zz.style.backgroundImage = `url(${p.src})`; cadre.appendChild(zz); z = {el: zz, r: p.r, cx, cy}; placer(cx, cy);
@@ -107,7 +113,7 @@ export async function ouvrirFeuilleter(meta, S, opts = {}) {
     zz.addEventListener('pointerup', () => setTimeout(() => { dep = null; }, 0));
     zz.addEventListener('click', ev => { if (ev.target.closest('.feuil-zx') || (dep && dep.m)) return; fermerZoom(); });
   }
-  function fermerZoom() { if (z) { z.el.remove(); z = null; } zoomOuvert = false; }
+  function fermerZoom() { if (z) { z.el.remove(); z = null; } zoomOuvert = false; if (finZoom) { const f = finZoom; finZoom = null; f(); } }
   let appui = null;
   cadre.addEventListener('pointerdown', e => { if (!zoomOuvert) appui = {x: e.clientX, y: e.clientY}; });
   cadre.addEventListener('pointerup', e => {
@@ -119,10 +125,12 @@ export async function ouvrirFeuilleter(meta, S, opts = {}) {
   });
   const touche = e => { if (!el.isConnected) return removeEventListener('keydown', touche);
     if (e.key === 'Escape') { if (zoomOuvert) fermerZoom(); else fermer(); }
-    if (e.key === 'ArrowLeft') pf.flipPrev(); if (e.key === 'ArrowRight') pf.flipNext(); if (e.key === 'Home') aller(0); if (e.key === 'End') aller(N - 1); };
+    if (e.key === 'ArrowLeft') tourner(-1); if (e.key === 'ArrowRight') tourner(1); if (e.key === 'Home') aller(0); if (e.key === 'End') aller(N - 1); };
   addEventListener('keydown', touche);
   let t; const surTaille = () => { clearTimeout(t); t = setTimeout(() => { if (Math.abs(innerWidth - w0) > 60) { fermerZoom(); monter(); } }, 250); };
   addEventListener('resize', surTaille);
-  function fermer() { removeEventListener('keydown', touche); removeEventListener('resize', surTaille); if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  let finLivre = ouvrirCouche(() => { finLivre = null; fermer(); });   // le bouton « retour » du téléphone referme le livre
+  function fermer() { if (!el.isConnected) return; if (finLivre) { zoomOuvert = false; z = null; finZoom = null; const f = finLivre; finLivre = null; f(); }
+    removeEventListener('keydown', touche); removeEventListener('resize', surTaille); if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     try { pf.destroy(); } catch (e) {} el.remove(); document.body.classList.remove('feuil-ouvert'); }
 }

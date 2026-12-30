@@ -20,7 +20,9 @@ const enDataURL = file => new Promise((ok, ko) => { const r = new FileReader(); 
 
 export const NOMS_CHOIX = {titre: 'Le titre', theme: 'Le style du livre', couverture: 'La couverture', quatrieme: 'La quatrième de couverture',
   mot: 'Le mot d’ouverture', images: 'Des images pour illustrer', documents: 'Vos documents de famille', creuser: 'À creuser'};
-const RECO = '<span class="or-reco">Notre recommandation</span>';
+// 30/12/2026 : apostrophe typographique, et pas de « ; » ni de « : » seul en début de ligne, dans les textes venus de HQ
+export const joli = s => esc(String(s ?? '').replace(/(\p{L})'(?=[\p{L}«])/gu, '$1’').replace(/ ([;:!?»])/g, '\u00a0$1').replace(/« /g, '«\u00a0'));
+const RECO = '<span class="or-reco">Notre conseil</span>';
 const pluriel = (n, un, plusieurs) => n > 1 ? `${n} ${plusieurs}` : `${n} ${un}`;
 
 // Charge la proposition, les choix et les dépôts du lecteur, et rend un objet qui sait dessiner chaque bloc et l'enregistrer.
@@ -70,7 +72,7 @@ export async function chargerChoix(meta, S, U, opt = {}) {
       ${P.documents.length || P.photos.length || P.images.length ? `<button type="button" class="btn btn-1" data-choisir="${groupe}">Choisir une image ou un document du livre</button>${sel && docDe(groupe) ? `<small class="or-pris">Choisi : ${esc(docDe(groupe).titre)}</small>` : ''}` : ''}
       <button type="button" class="btn" data-deposer="${groupe}">${d.length ? 'Envoyer un autre document' : 'Envoyer un document'}</button>${d.length ? `<small>Reçu : ${esc(d[d.length - 1].nom)}</small>` : ''}</span></label>`; };
   const carteChoix = (groupe, x, sel) => x.autre ? carteAutre(groupe, x, sel) : `<label class="or-carte ${sel ? 'choisie' : ''}"><input type="radio" name="${groupe}" value="${esc(x.id)}" ${sel ? 'checked' : ''}>
-    <span class="or-vign" data-img="${esc(x.img || (x.apercus || [])[0] || '')}"></span>${x.reco ? RECO : ''}<span class="or-nom"><b>${esc(x.nom || x.titre)}</b>${x.desc ? `<small>${esc(x.desc)}</small>` : ''}</span></label>`;
+    <span class="or-vign" data-img="${esc(x.img || (x.apercus || [])[0] || '')}"></span><span class="or-nom">${x.reco ? RECO : ''}<b>${joli(x.nom || x.titre)}</b>${x.desc ? `<small>${joli(x.desc)}</small>` : ''}</span></label>`;
   // 28/11/2026 (Laurent : « pouvoir choisir le document authentique en question ») : quand la couverture ou la quatrième est
   // « Un document authentique », on choisit lequel parmi les actes reproduits dans le livre.
   const docPicker = (groupe, idDoc) => {
@@ -101,7 +103,7 @@ export async function chargerChoix(meta, S, U, opt = {}) {
   const nombre = n => ['', 'Un habillage', 'Deux habillages', 'Trois habillages', 'Quatre habillages', 'Cinq habillages'][n] || n + ' habillages';
   const corps = nom => {
     if (nom === 'titre') return `<p class="aide">Quelques propositions, ou le titre de votre choix.${opt.livre ? ' Vous pouvez aussi le réécrire sur la couverture, page 1, avec le petit crayon.' : ''}</p>
-      <div class="or-titres" role="radiogroup" aria-label="Le titre">${P.titres.map(t => `<label class="or-titre ${choix.titre === t.id ? 'choisie' : ''}"><input type="radio" name="titre" value="${esc(t.id)}" ${choix.titre === t.id ? 'checked' : ''}>${t.reco ? RECO : ''}<b>${esc(t.titre)}</b>${t.sous_titre ? `<small>${esc(t.sous_titre)}</small>` : ''}${t.pourquoi ? `<span class="or-pq"><em>Pourquoi ce titre ?</em> ${esc(t.pourquoi)}</span>` : ''}</label>`).join('')}
+      <div class="or-titres" role="radiogroup" aria-label="Le titre">${P.titres.map(t => `<label class="or-titre ${choix.titre === t.id ? 'choisie' : ''}"><input type="radio" name="titre" value="${esc(t.id)}" ${choix.titre === t.id ? 'checked' : ''}>${t.reco ? RECO : ''}<b>${joli(t.titre)}</b>${t.sous_titre ? `<small>${joli(t.sous_titre)}</small>` : ''}${t.pourquoi ? `<span class="or-pq"><em>Pourquoi ce titre ?</em> ${joli(t.pourquoi)}</span>` : ''}</label>`).join('')}
         <label class="or-titre libre ${choix.titre.startsWith('libre:') ? 'choisie' : ''}"><input type="radio" name="titre" value="libre" ${choix.titre.startsWith('libre:') ? 'checked' : ''}><b>Votre titre</b><input type="text" id="ch-titre-libre" maxlength="120" aria-label="Votre titre" placeholder="Écrivez le titre que vous aimeriez" value="${esc(choix.titre.startsWith('libre:') ? choix.titre.slice(6) : '')}"><span class="rangee or-titre-ok-l"><button type="button" class="btn btn-2" data-titre-ok>Valider ce titre</button><span class="or-titre-msg" role="status"></span></span></label></div>`;
     if (nom === 'theme') return `<p class="aide">${nombre(P.themes.length)}, le même texte.</p>
       <div class="or-grille" role="radiogroup" aria-label="Le style du livre">${P.themes.map(t => carteChoix('theme', t, choix.theme === t.id)).join('') || '<p class="petit">Les styles arrivent bientôt.</p>'}</div>`;
@@ -137,7 +139,7 @@ export async function chargerChoix(meta, S, U, opt = {}) {
       <p class="petit">Nous cherchons d’abord : la prochaine version du livre peut attendre jusqu’à dix jours.</p></div></div></section>`;
   // Un bloc repliable : son nom, ce qui est choisi, l'état de l'enregistrement, puis le corps.
   C.bloc = (nom, o = {}) => nom === 'annexe' ? annexe() : `<section class="ch-bloc${o.situ ? ' ch-situ' : ''}" data-bloc="${nom}" data-auto><details ${o.ouvert ? 'open' : ''}>
-    <summary><span class="ch-t">${esc(o.titre || NOMS_CHOIX[nom])}</span><span class="ch-val${C.repondu(nom) ? ' fait' : ''}">${esc(C.valeur(nom))}</span><span class="ch-ok" role="status"></span><span class="ch-plie" aria-hidden="true"></span></summary>
+    <summary><span class="ch-t">${esc(o.titre || NOMS_CHOIX[nom])}</span><span class="ch-val${C.repondu(nom) ? ' fait' : ''}${C.valeur(nom) === 'facultatif' ? ' fac' : ''}">${esc(C.valeur(nom))}</span><span class="ch-ok" role="status"></span><span class="ch-plie" aria-hidden="true"></span></summary>
     <div class="ch-corps">${o.situ ? `<p class="ch-ici">${esc(o.situ)}</p>` : ''}<div class="ch-int">${corps(nom)}</div></div></details></section>`;
 
   // ---------- dessin, vignettes, état
@@ -145,7 +147,7 @@ export async function chargerChoix(meta, S, U, opt = {}) {
   const image = nom => { if (!vignettes.has(nom)) vignettes.set(nom, Promise.resolve().then(() => S.image(meta.id, nom)).catch(() => null)); return vignettes.get(nom); };
   const habiller = zone => zone.querySelectorAll('.or-vign[data-img]').forEach(async v => { const n = v.dataset.img; if (!n) return; const src = await image(n); if (src) v.style.backgroundImage = `url("${src}")`; });
   const blocs = nom => racine ? [...racine.querySelectorAll(`[data-bloc="${nom}"]`)] : [];
-  const majValeur = nom => blocs(nom).forEach(b => { const v = b.querySelector('.ch-val'); if (v) { v.textContent = C.valeur(nom); v.classList.toggle('fait', C.repondu(nom)); } });
+  const majValeur = nom => blocs(nom).forEach(b => { const v = b.querySelector('.ch-val'); if (v) { v.textContent = C.valeur(nom); v.classList.toggle('fac', C.valeur(nom) === 'facultatif'); v.classList.toggle('fait', C.repondu(nom)); } });
   C.redessiner = nom => { blocs(nom).forEach(b => { const z = b.querySelector('.ch-int'); if (z && b.hasAttribute('data-auto')) { z.innerHTML = corps(nom); habiller(z); } }); majValeur(nom); };
   C.etat = (nom, quoi) => blocs(nom).forEach(b => { const s = b.querySelector('.ch-ok'); if (!s) return;
     s.className = 'ch-ok' + (quoi === 'ok' ? ' ok' : quoi === 'err' ? ' err' : '');

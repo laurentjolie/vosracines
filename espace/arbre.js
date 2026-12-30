@@ -5,6 +5,7 @@ const GAP = 28, GAP_COUPLE = 48, GAP_GEN = 72, PLUS = 3;
 const PROF = () => (innerWidth < 720 ? 2 : 3);
 // 28/11/2026 (Laurent) : trois formes de l'arbre (arbre, roue, frise) et un passage animé de l'une à l'autre
 try { CSS.registerProperty({name: '--fs', syntax: '<length>', inherits: true, initialValue: '16px'}); } catch (e) {}
+import {suivreCouche} from './retour.js';
 const NS = 'http://www.w3.org/2000/svg';
 const MODES = {arbre: 'Arbre', roue: 'Roue', frise: 'Frise', carte: 'Carte'};
 const ICONES = {
@@ -1327,6 +1328,10 @@ export function creerArbre(racineEl, data, opt = {}) {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sel = Math.max(0, Math.min(res.length - 1, sel + (e.key === 'ArrowDown' ? 1 : -1))); ul.querySelectorAll('[data-i]').forEach((b, i) => b.setAttribute('aria-selected', String(i === sel))); }
     if (e.key === 'Enter' && res.length) choisir(sel < 0 ? 0 : sel);
   });
+  // 30/12/2026 (audit sur téléphone) : le bouton « retour » referme l'acte ouvert, les résultats de la recherche et la légende
+  suivreCouche(av, () => !av.hidden, () => fermerActe());
+  suivreCouche(ul, () => !ul.hidden, () => { ul.hidden = true; inp.setAttribute('aria-expanded', 'false'); inp.value = ''; }, () => innerWidth <= 900);
+  suivreCouche(leg.querySelector('.corps'), () => !leg.querySelector('.corps').hidden, () => legBtn.click(), () => innerWidth <= 900);
   function choisir(i) { const x = res[i]; if (!x) return; ul.hidden = true; inp.value = ''; inp.blur(); voir(x.id); }
 
   // ---------- démarrage ----------

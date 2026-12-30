@@ -2,7 +2,8 @@
 // sélectionnable et modifiable sur place, chaque image nommée, les commentaires à côté, et les choix du livre (titre, style,
 // couverture, mot d'ouverture, quatrième, images, documents) posés avant, dans et après le livre (orientation.js).
 // Les pages viennent de Firestore (arbres/{id}/livre/{n}, publiées depuis HQ par publier_livre.py).
-import {chargerChoix, blocRecus} from './orientation.js';
+import {chargerChoix, blocRecus, joli} from './orientation.js';
+import {suivreCouche} from './retour.js';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const GENRES = [['correction', 'Correction'], ['ambiance', 'Ambiance, ton'], ['creuser', 'À creuser']];
 const GLIB = Object.fromEntries(GENRES);
@@ -12,8 +13,8 @@ const ctx = document.createElement('canvas').getContext('2d');
 // 02/11/2026 (Laurent, D1) : deux itérations seulement. livre.etape vaut « premier_jet » (le client commente, on refait
 // une version) ou « bat » (bon à tirer : encore des modifications possibles, puis « Je valide pour l'impression »).
 // La validation (arbres/{id}/validation/bat : qui, quand, version) ferme les commentaires et rend le PDF téléchargeable.
-const quandFr = d => { if (!d) return ''; const x = new Date(d); return isNaN(x) ? String(d) : x.toLocaleString('fr-FR', {day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit'}); };
-const jourFr = d => { if (!d) return ''; const x = new Date(d); return isNaN(x) ? String(d) : x.toLocaleDateString('fr-FR', {day: 'numeric', month: 'long', year: 'numeric'}); };
+const quandFr = d => { if (!d) return ''; const x = new Date(d); return isNaN(x) ? String(d) : x.toLocaleString('fr-FR', {day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit'}).replace(/^1 /, '1er '); };
+const jourFr = d => { if (!d) return ''; const x = new Date(d); return isNaN(x) ? String(d) : x.toLocaleDateString('fr-FR', {day: 'numeric', month: 'long', year: 'numeric'}).replace(/^1 /, '1er '); };
 export function etatLivre(a) {
   const L = a.livre || {}, v = L.version ? ' ' + L.version : '';
   if (L.etape === 'premier_jet') return `premier jet${v}`;
@@ -114,7 +115,7 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
   const titreEtape = etape === 'bat' ? 'Bon à tirer' : etape === 'premier_jet' ? 'Premier jet' : 'Mon livre';
   const veutChoix = admin ? !!(meta.proposition || meta.orientation) : !!meta.orientation;
   el.innerHTML = `<div class="relecture">
-    <div class="rl-tete"><div class="rl-titre"><h1>${titreEtape}${etape && L.version ? ` <span class="rl-v">${esc(L.version)}</span>` : ''}</h1><p class="petit">${esc(meta.titre)} · ${N} pages${!etape && L.version ? ` · version ${esc(L.version)}` : ''}</p></div>
+    <div class="rl-tete"><div class="rl-titre"><h1>${titreEtape}${etape && L.version ? ` <span class="rl-v">${esc(L.version)}</span>` : ''}</h1><p class="petit">${joli(meta.titre)} · ${N} pages${!etape && L.version ? ` · version ${esc(L.version)}` : ''}</p></div>
       <p class="rl-aide"><span class="rl-aide-t"></span> <button type="button" class="btn-lien rl-plus" aria-expanded="false" aria-controls="rl-mode">Mode d’emploi</button></p>
       <div class="rl-zoom" role="group" aria-label="Taille des pages"><button type="button" data-z="-" aria-label="Rapetisser les pages">−</button><span class="rl-z">100 %</span><button type="button" data-z="+" aria-label="Agrandir les pages">+</button><button type="button" data-z="1">Ajuster</button></div>
       ${admin ? `<div class="rl-admin"><label class="rl-ouvrir"><input type="checkbox" data-ouvrir="relecture" ${meta.relecture ? 'checked' : ''}> Relecture ouverte au client</label>${veutChoix ? `<label class="rl-ouvrir"><input type="checkbox" data-ouvrir="choix" ${meta.orientation ? 'checked' : ''}> Choix ouverts au client</label>` : ''}</div>` : ''}
@@ -346,7 +347,7 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
     return `<span class="rl-etat recu" title="Il sera repris dans la prochaine version du livre">Reçu</span>`;
   }
   function carte(r) {
-    const quand = r.cree ? new Date(r.cree).toLocaleDateString('fr-FR', {day: 'numeric', month: 'long'}) : '';
+    const quand = r.cree ? new Date(r.cree).toLocaleDateString('fr-FR', {day: 'numeric', month: 'long'}).replace(/^1 /, '1er ') : '';
     return `<article class="rl-com ${r.statut === 'fait' ? 'fait' : ''}" data-r="${esc(r.id)}">
       <p class="rl-com-ref">${r.genre && r.genre !== 'correction' ? `<span class="rl-badge ${esc(r.genre)}">${esc(GLIB[r.genre] || '')}</span> ` : ''}<button class="btn-lien" data-aller="${r.page}">${r.ref ? esc(libImage(r.ref)) : `Page ${r.page}`}</button>${r.citation ? ` : « ${esc(r.citation.length > 260 ? r.citation.slice(0, 260) + '…' : r.citation)} »` : ''}</p>
       <p class="rl-com-txt">${esc(r.texte)}</p>
@@ -766,11 +767,15 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
     const finLib = etape === 'bat' || etape === 'premier_jet' ? (validation || finiPJ ? 'Validation' : 'Vous avez fini ?') : '';
     navListe.innerHTML = (navChoix ? `<li><button type="button" class="hors" data-nav-anc="amont"><span class="t">Avant le livre : titre, style</span></button></li>` : '')
       + entreesNav.map((x, i) => { const fin = (entreesNav[i + 1] || {n: N + 1}).n, k = chgOn ? chg.pages.filter(p => p >= x.n && p < fin).length : 0;
-        return `<li><button type="button" data-nav="${x.n}">${x.num ? `<span class="num">${esc(x.num)}</span>` : ''}<span class="t">${esc(x.titre)}${k ? ` <span class="rl-chg-n">${k} page${k > 1 ? 's' : ''} modifiée${k > 1 ? 's' : ''}</span>` : ''}</span><span class="n">${x.n}</span></button></li>`; }).join('')
+        return `<li><button type="button" data-nav="${x.n}">${x.num ? `<span class="num">${esc(x.num)}</span>` : ''}<span class="t">${joli(x.titre)}${k ? ` <span class="rl-chg-n">${k} page${k > 1 ? 's' : ''} modifiée${k > 1 ? 's' : ''}</span>` : ''}</span><span class="n">${x.n}</span></button></li>`; }).join('')
       + (navChoix ? `<li><button type="button" class="hors" data-nav-anc="aval"><span class="t">Après le livre : images, documents</span></button></li>` : '')
       + (finLib ? `<li><button type="button" class="hors" data-nav-anc="fin"><span class="t">${finLib}</span></button></li>` : '');
     majNavIci();
   }
+  // 30/12/2026 (audit sur téléphone) : le bouton « retour » referme le sommaire, les commentaires ou le mode d'emploi, sans quitter le livre
+  suivreCouche(nav, () => !nav.classList.contains('ferme'), () => { navOuvert = false; majNavOuvert(); }, etroit);
+  suivreCouche(notes, () => notes.classList.contains('ouvert'), () => notes.classList.remove('ouvert'), etroit);
+  suivreCouche(modeEl, () => !modeEl.hidden, () => majMode(false), etroit);
   const sommaireLu = (async () => {
     let somm = 0, entrees = [];
     for (let n = 2; n <= Math.min(N, 14) && !entrees.length; n++) {
