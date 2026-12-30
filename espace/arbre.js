@@ -117,9 +117,10 @@ export function creerArbre(racineEl, data, opt = {}) {
     <ul>${['acte','piste','hypothese','famille'].map(n => `<li><span class="preuve mot ${PREUVE[n][1]}">${PREUVE[n][4]}</span><span><b>${PREUVE[n][2]}</b> : ${PREUVE[n][3]}</span></li>`).join('')}
     <li><span style="width:16px;text-align:center">🔒</span><span>Personne vivante : seul le prénom est affiché</span></li></ul>
     <p class="leg-titre">Les personnes bien documentées</p><ul><li><span class="sw pepite-sw"></span><span>Halo doré : une personne sur qui on en sait davantage (guerre, décoration, presse, justice, voyage, histoire de famille)</span></li></ul>
-    <p class="leg-titre">Les traits entre parents et enfants</p>
+    <p class="leg-titre">Les traits entre parents et enfants</p><p class="carte-aide" hidden>Sur la carte, choisissez une génération avec les flèches : un trait part alors du lieu de chaque ancêtre et va au lieu de son enfant, marqué d’un anneau. Sa couleur est celle de la famille. Les traits ci-dessous sont ceux de l’arbre.</p>
     <ul>${['acte','piste','hypothese','famille'].map(n => `<li><svg width="44" height="10" aria-hidden="true"><path d="M2 5 H42" stroke="var(--ink-soft)" stroke-width="${LIEN[n].w}" stroke-linecap="round" ${LIEN[n].d ? `stroke-dasharray="${LIEN[n].d}"` : ''}/></svg><span>${LIEN[n].lib}</span></li>`).join('')}</ul></div></div>
-  <div class="flottant carte-gen" hidden role="group" aria-label="Génération montrée sur la carte"><button data-gen="-" aria-label="Génération plus récente">←</button><span class="cg-lib" aria-live="polite">Toutes les générations</span><button data-gen="+" aria-label="Génération plus ancienne">→</button></div>
+  <div class="flottant carte-gen" hidden role="group" aria-label="Génération montrée sur la carte"><button data-gen="+" aria-label="Génération plus ancienne" title="Remonter d’une génération">←</button><span class="cg-lib" aria-live="polite">Toutes les générations</span><button data-gen="-" aria-label="Génération plus récente" title="Revenir vers aujourd’hui">→</button></div>
+  <div class="flottant carte-arcleg" hidden role="note"></div>
   <aside class="fiche" hidden aria-label="Fiche de la personne"></aside>`;
   const vue = racineEl.querySelector('.vue'), scene = racineEl.querySelector('.scene'), svg = scene.querySelector('svg'),
         cartesEl = scene.querySelector('.cartes'), fiche = racineEl.querySelector('.fiche'), fil = racineEl.querySelector('.fil');
@@ -128,7 +129,7 @@ export function creerArbre(racineEl, data, opt = {}) {
     const s = 4 + i, x = Object.values(P).find(p => p.sosa && p.sosa.includes(s));
     const role = ['Grand-père paternel', 'Grand-mère paternelle', 'Grand-père maternel', 'Grand-mère maternelle'][i];
     // 03/12/2026 : « De jacquelin-dulphé » devenait « de Jacquelin-Dulphé » : majuscule à chaque partie du nom, particule en minuscule
-    const nom = x && x.n ? x.n.toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (t, a, b) => a + b.toUpperCase()).replace(/^(De|Du|Des|D’|D') ?/, t => t.toLowerCase()) : '';
+    const nom = x && x.n ? x.n.toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (t, a, b) => a + b.toUpperCase()).replace(/^(De |Du |Des |D’|D')/, t => t.toLowerCase()) : '';
     return nom ? `${role} : les ${nom}` : role;
   }
 
@@ -229,8 +230,8 @@ export function creerArbre(racineEl, data, opt = {}) {
     finirDecor(); vusCles = {}; bornes = null; positions = {}; secteurs = []; friseInfo = null; if (typeof majPeriode === 'function' && mode !== 'frise') perEl.hidden = true;
     vue.dataset.mode = mode;
     if (mode !== 'carte' && k > 2) k = 1;   // on quitte la carte après un zoom profond : les autres formes ne dépassent pas 2
-    { const cl = racineEl.querySelector('.carte-aide'); if (cl) cl.hidden = mode !== 'carte'; }   // 04/12/2026 (épuration) : l'aide de la carte vit dans la légende
-    { const cg = racineEl.querySelector('.carte-gen'); if (cg) cg.hidden = mode !== 'carte'; }
+    racineEl.querySelectorAll('.carte-aide').forEach(cl => { cl.hidden = mode !== 'carte'; });   // 04/12/2026 (épuration) : l'aide de la carte vit dans la légende
+    { const cg = racineEl.querySelector('.carte-gen'); if (cg) cg.hidden = mode !== 'carte'; const al = racineEl.querySelector('.carte-arcleg'); if (al) al.hidden = true; }
     { const cp = racineEl.querySelector('.carte-pistes'); if (cp) { cp.hidden = mode !== 'carte'; const x = cp.querySelector('input'); x.checked = pistesCarte; x.onchange = () => { pistesCarte = x.checked; try { localStorage.setItem('vr-carte-pistes', pistesCarte ? '1' : '0'); } catch (er) {} dessiner(); }; } }
     if (mode === 'roue') dessinerRoue(); else if (mode === 'frise') dessinerFrise(); else if (mode === 'carte') dessinerCarte(); else dessinerArbre();
     majFil();
@@ -549,6 +550,9 @@ export function creerArbre(racineEl, data, opt = {}) {
   // 04/12/2026 (Laurent, idée reprise de Branchette : « naviguer par époque ») : la carte d'une seule génération à la fois
   // (null = toutes). Chaque personne de la génération montrée est reliée par un arc au lieu de son enfant : on voit d'où
   // vient la famille, génération après génération. Les flèches passent d'une génération à l'autre.
+  // 30/12/2026 (Laurent) : la flèche de gauche remonte le temps (comme la frise), celle de droite revient vers aujourd'hui ; les
+  // traits sont expliqués dès qu'ils apparaissent (.carte-arcleg, avec un exemple pris dans la famille), et leur arrivée, le lieu
+  // de l'enfant, porte un anneau et son nom : sans cela, le trait finissait dans le vide.
   let genCarte = null, gensCarte = [];
   const decennie = ids => { const a = ids.map(id => +(an(P[id].na) || an(P[id].ba) || 0)).filter(Boolean).sort((x, y) => x - y); return a.length ? Math.round(a[a.length >> 1] / 10) * 10 : 0; };
   function majGenCarte(liste) {
@@ -580,7 +584,7 @@ export function creerArbre(racineEl, data, opt = {}) {
     for (const it of liste) {
       if (genCarte !== null && it.g !== genCarte) continue;
       const ev = evs.get(it.id); if (!ev.length) { sans++; continue; }
-      if (genCarte !== null && it.enf && evs.get(it.enf.id).length) { const a = ouDe(it), b = ouDe(it.enf); if (a.lieu !== b.lieu) arcs.push([LIEUX[a.lieu], LIEUX[b.lieu], lignee(P[it.id])]); }
+      if (genCarte !== null && it.enf && evs.get(it.enf.id).length) { const a = ouDe(it), b = ouDe(it.enf); if (a.lieu !== b.lieu) arcs.push([LIEUX[a.lieu], LIEUX[b.lieu], lignee(P[it.id]), it, a.lieu, b.lieu]); }
       it.ou = ev.find(e => /^Né|^Bapt/.test(e.lib)) || ev.find(e => /^Mari/.test(e.lib)) || ev[0];
       for (const e of ev) { const k0 = cleL(e.lieu), L = lieuxVus[k0] = lieuxVus[k0] || {k: k0, noms: {}, c: proj(LIEUX[e.lieu]), gens: new Map(), dots: []}; L.noms[e.lieu] = 1; if (!L.gens.has(it.id)) L.gens.set(it.id, []); L.gens.get(it.id).push(e); }
       lieuxVus[cleL(it.ou.lieu)].dots.push(it);
@@ -605,6 +609,11 @@ export function creerArbre(racineEl, data, opt = {}) {
       html += `<button class="lieu-pt${n >= 3 ? ' grand' : ''}" data-lieu="${esc(L.k)}" ${ou} style="--r:${L.r}px" aria-label="${esc(nom)} : ${n} personne${n > 1 ? 's' : ''}${L.na ? `, ${L.na} acte${L.na > 1 ? 's' : ''}` : ''}" title="${esc(nom)} (${n} personne${n > 1 ? 's' : ''}${L.na ? `, ${L.na} acte${L.na > 1 ? 's' : ''}` : ''})"><span>${esc(nom)}</span></button>`;
       pts.push([cx, cy]);
     }
+    const bouts = new Map(); for (const [, b, l, , , lb] of arcs) { const c = proj(b), c0 = cleL(lb); if (!bouts.has(c0)) bouts.set(c0, {c, l, nom: nomLieu(lb)}); }
+    for (const [c0, b] of bouts) html += `<span class="arc-bout" aria-hidden="true" data-cx="${b.c[0]}" data-cy="${b.c[1]}" style="--cl:${b.l && b.l !== 'ego' ? `var(--${b.l})` : 'var(--ink-soft)'}">${bouts.size <= 10 && !(lieuxVus[c0] && lieuxVus[c0].gens.size >= 3) ? `<b>${esc(b.nom)}</b>` : ''}</span>`;
+    { const al = racineEl.querySelector('.carte-arcleg'); if (al) { al.hidden = !arcs.length; if (arcs.length) {
+      const loin = arcs.map(a => [a, Math.hypot(proj(a[0])[0] - proj(a[1])[0], proj(a[0])[1] - proj(a[1])[1])]).sort((x, y) => y[1] - x[1])[0][0], [, , l, it, la, lb] = loin, pr = P[it.id], en = P[it.enf.id], court = z => (z.cache ? z.p : [String(z.u || z.p || '').split(' ')[0], z.n].filter(Boolean).join(' '));
+      al.innerHTML = `<svg width="58" height="22" viewBox="0 0 58 22" aria-hidden="true" style="--cl:${l && l !== 'ego' ? `var(--${l})` : 'var(--ink-soft)'}"><path d="M8 15Q29 -1 48 13"/><circle class="d" cx="8" cy="15" r="5"/><circle class="a" cx="50" cy="14" r="5"/></svg><span><b>Chaque trait va d’un ancêtre (point plein) à son enfant (anneau).</b><span class="ex"> Par exemple : ${esc(court(pr))}, ${esc(nomLieu(la))} → ${en.s === 'F' ? 'sa fille' : en.s === 'M' ? 'son fils' : 'son enfant'} ${esc(court(en).split(' ')[0])}, ${esc(nomLieu(lb))}.</span></span>`; } } }
     if (!pts.length) { svg.innerHTML = ''; cartesEl.innerHTML = '<p class="frise-vide">Aucun lieu situé sur la carte pour ces personnes.</p>'; bornes = {x0: -200, x1: 200, y0: -60, y1: 60}; return; }
     if (sans) html += `<p class="frise-note carte-note" data-cx="${Math.min(...pts.map(p => p[0]))}" data-cy="${Math.max(...pts.map(p => p[1])) + 40}">${sans} personne${sans > 1 ? 's' : ''} sans lieu connu ${sans > 1 ? 'ne figurent' : 'ne figure'} pas sur la carte.</p>`;
     svg.innerHTML = `<g class="carte-fond" transform="scale(${kb})">${fondSVG()}</g>`;

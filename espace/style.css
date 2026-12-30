@@ -1202,6 +1202,19 @@ body.feuil-ouvert{overflow:hidden}
 .carte-arcs path{fill:none;stroke-width:calc(2.6px * var(--ka,1));vector-effect:non-scaling-stroke;stroke-linecap:round;opacity:.85}
 @media (max-width:719px){.carte-gen{left:12px;right:96px;transform:none;bottom:76px;justify-content:space-between;padding:4px}.carte-gen .cg-lib{min-width:0;flex:1;font-size:13px;line-height:1.25}.carte-gen button{width:40px;height:40px;flex:none}}
 
+/* 30/12/2026 (Laurent) : ce que disent les traits de la carte, au moment où ils apparaissent ; anneau et nom au lieu de l'enfant */
+.carte-arcleg{left:50%;transform:translateX(-50%);bottom:148px;display:flex;align-items:center;gap:10px;padding:8px 14px;border-radius:14px;z-index:12;max-width:min(560px,calc(100vw - 230px));font-size:14px;line-height:1.35}
+.carte-arcleg[hidden]{display:none}
+.carte-arcleg svg{flex:none}
+.carte-arcleg path{fill:none;stroke:var(--cl);stroke-width:2.6;stroke-linecap:round}
+.carte-arcleg .d{fill:var(--cl)}
+.carte-arcleg .a{fill:var(--paper);stroke:var(--cl);stroke-width:2.6}
+.carte-arcleg .ex{color:var(--ink-soft)}
+.arc-bout{position:absolute;width:0;height:0;pointer-events:none;z-index:2;translate:var(--ex,0px) var(--ey,0px);scale:var(--kc,1)}
+.arc-bout::before{content:'';position:absolute;left:-7px;top:-7px;width:9px;height:9px;border-radius:50%;border:2.5px solid var(--cl);background:var(--paper)}
+.arc-bout b{position:absolute;left:0;top:0;transform:translate(-50%,0);padding-top:8px;white-space:nowrap;font:600 calc(12px * var(--ki,1)) var(--f-ui);color:var(--ink);text-shadow:0 0 3px var(--paper),0 0 3px var(--paper),0 0 5px var(--paper)}
+@media (max-width:719px){.carte-arcleg{left:12px;right:96px;transform:none;bottom:134px;max-width:none;font-size:13px;padding:7px 10px}.carte-arcleg .ex{display:none}}
+
 /* 04/12/2026 : carton à imprimer (page de partage). Couleurs fixes : c'est du papier, même en mode sombre. */
 #carton{position:fixed;inset:0;z-index:10000;background:#2A241F;overflow:auto;padding:16px}
 #carton .ct-outils{display:flex;flex-wrap:wrap;gap:8px;align-items:center;max-width:1123px;margin:0 auto 12px}
