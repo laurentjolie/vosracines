@@ -604,7 +604,7 @@ async function accueil() {
   const pdfPret = m => m.validation && m.livre && m.livre.pdf && m.livre.pdf.morceaux > 0;
   // 29/11/2026 (Laurent : « une unique interface pour feuilleter le livre et l'orienter ») : un seul bouton pour le livre,
   // et une phrase qui dit où il en est.
-  const libLivre = m => m.validation && m.validation.cadeau ? 'Lire mon livre' : m.validation ? 'Revoir mon livre validé' : 'Ouvrir mon livre';
+  const libLivre = m => m.validation ? 'Revoir mon livre validé' : 'Ouvrir mon livre';
   const ouEnEst = m => { const L = m.livre || {}, v = L.version ? ' ' + L.version : '';
     if (!pagesLivre(m)) return 'Votre livre se prépare : choisissez déjà son titre, son style et sa couverture.';
     if (L.etape === 'bat') return m.validation ? '' : `Bon à tirer${v} : à relire une dernière fois, puis à valider.`;
@@ -620,7 +620,7 @@ async function accueil() {
     const b = {
       achat: achat ? `<a class="btn btn-2" data-achat="${esc(m.id)}" href="${esc(achat)}">Continuer et écrire le livre, 49 €</a>` : '',
       arbre: `<button class="btn ${princ === 'arbre' ? 'btn-1' : ''}" data-o="${esc(m.id)}">Ouvrir l’arbre généalogique</button>`,
-      livre: accesLivre(m) ? `<button class="btn ${princ === 'livre' ? 'btn-1' : m.validation ? '' : 'btn-2'}" data-livre="${esc(m.id)}">${ICONE_LIVRE}${libLivre(m)}</button>` : '',
+      livre: accesLivre(m) && !(m.validation && m.validation.cadeau) ? `<button class="btn ${princ === 'livre' ? 'btn-1' : m.validation ? '' : 'btn-2'}" data-livre="${esc(m.id)}">${ICONE_LIVRE}${libLivre(m)}</button>` : '',
       feuil: pdfPret(m) && m.livre.pages > 0 ? `<button class="btn btn-1" data-feuil="${esc(m.id)}">${ICONE_LIVRE}Feuilleter mon livre</button>` : '',   // 03/12 : fusion avec l'audit UX
       pdf: pdfPret(m) ? `<button class="btn ${pdfPret(m) && m.livre.pages > 0 ? '' : 'btn-1'}" data-pdf="${esc(m.id)}">Télécharger le livre (PDF)</button>` : '',
       partager: !vuComme ? `<button class="btn" data-partager="${esc(m.id)}">Partager l’arbre</button>` : '',
@@ -632,10 +632,10 @@ async function accueil() {
   document.title = 'Vos livres · Vos Racines';
   $app.innerHTML = barre() + `<main class="page accueil-espace">
     <div class="bienvenue"><img src="../img/sceau-simple.svg?v=paul" alt="" width="64" height="64"><div><h1>${U.prenom ? 'Bonjour ' + esc(U.prenom) : 'Bonjour'}, et bienvenue chez vous</h1>
-      <p>C’est ici que l’histoire de votre famille prend forme : l’arbre généalogique d’abord, puis le livre, que nous relisons ensemble. Prenez votre temps, tout se garde.</p></div></div>
+      <p>${metas.length && metas.every(m => m.validation && m.validation.cadeau) ? 'Votre livre et votre arbre généalogique sont ici, à feuilleter quand vous voulez.' : 'C’est ici que l’histoire de votre famille prend forme : l’arbre généalogique d’abord, puis le livre, que nous relisons ensemble. Prenez votre temps, tout se garde.'}</p></div></div>
     <h2 class="titre-livres">${metas.length > 1 ? 'Vos livres' : 'Votre livre'}</h2>
     ${params.get('exemplaires') === 'merci' ? '<p class="etat-livre valide">Merci, votre commande d’exemplaires est bien reçue. Vous recevez une confirmation par e-mail, puis le lien de suivi dès l’expédition.</p>' : ''}
-    ${metas.length ? `<div class="grille">${metas.map(m => `<article class="livre"><h2>${joli(m.titre)}</h2><p class="st">${joli(m.sous_titre || '')}</p>${frise(m)}
+    ${metas.length ? `<div class="grille">${metas.map(m => `<article class="livre"><h2>${joli(m.titre)}</h2><p class="st">${joli(m.sous_titre || '')}</p>${m.validation && m.validation.cadeau ? '' : frise(m)}
       <div class="chiffres"><div><b>${m.n_ancetres || 0}</b><span>ancêtres</span></div><div><b>${m.n_personnes || 0}</b><span>personnes</span></div><div><b>${m.generations || 0}</b><span>générations</span></div></div>
       ${accesLivre(m) && aFaire(m) ? `<p class="etat-livre attend">${esc(ouEnEst(m))}</p>` : ''}
       <div class="rangee">${boutons(m)}</div>
