@@ -604,7 +604,7 @@ async function accueil() {
   const pdfPret = m => m.validation && m.livre && m.livre.pdf && m.livre.pdf.morceaux > 0;
   // 29/11/2026 (Laurent : « une unique interface pour feuilleter le livre et l'orienter ») : un seul bouton pour le livre,
   // et une phrase qui dit où il en est.
-  const libLivre = m => m.validation ? 'Revoir mon livre validé' : 'Ouvrir mon livre';
+  const libLivre = m => m.validation && m.validation.cadeau ? 'Lire mon livre' : m.validation ? 'Revoir mon livre validé' : 'Ouvrir mon livre';
   const ouEnEst = m => { const L = m.livre || {}, v = L.version ? ' ' + L.version : '';
     if (!pagesLivre(m)) return 'Votre livre se prépare : choisissez déjà son titre, son style et sa couverture.';
     if (L.etape === 'bat') return m.validation ? '' : `Bon à tirer${v} : à relire une dernière fois, puis à valider.`;
@@ -641,7 +641,7 @@ async function accueil() {
       <div class="rangee">${boutons(m)}</div>
       ${accesLivre(m) && ouEnEst(m) && !aFaire(m) ? `<p class="etat-livre">${esc(ouEnEst(m))}</p>` : ''}
       ${pdfPret(m) && !vuComme ? blocExemplaires(m) : ''}
-      <p class="maj">${m.validation ? `Validé le ${esc(dateFr(m.validation.quand))} · ` : ''}${m.validation ? 'mis' : 'Mis'} à jour le ${esc(dateFr(m.maj))}</p></article>`).join('')}</div>`
+      <p class="maj">${m.validation && !m.validation.cadeau ? `Validé le ${esc(dateFr(m.validation.quand))} · mis` : 'Mis'} à jour le ${esc(dateFr(m.maj))}</p></article>`).join('')}</div>`
     : c.inscription ? `<p><b>Votre inscription est confirmée.</b> Notre archiviste vous écrit par e-mail pour rassembler ce que vous savez de la famille. Votre arbre généalogique apparaîtra ici dès qu’il comptera une dizaine d’ancêtres.</p><p>Une question ? <a href="mailto:${CONTACT}">${CONTACT}</a></p>`
     : `<p>Votre arbre n’est pas encore en ligne. Nous vous écrirons dès qu’il le sera. Une question ? <a href="mailto:${CONTACT}">${CONTACT}</a></p>`}
     ${metas.length ? `<p class="mot-fin">Un souvenir, une photo, une question ? Écrivez-nous à <a href="mailto:${CONTACT}">${CONTACT}</a> : nous lisons tout et nous vous répondons.</p>` : ''}</main>`;

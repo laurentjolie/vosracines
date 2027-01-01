@@ -918,7 +918,8 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
   function majEtape() {
     form.hidden = verrou(); pagesEl.classList.toggle('corrigeable', !verrou());
     let ferme = notes.querySelector('.rl-ferme');
-    if (verrou() && !ferme) { notes.insertAdjacentHTML('afterbegin', '<p class="rl-ferme">Vous avez validé ce livre. Vos commentaires restent visibles ci-dessous ; pour en ajouter, rouvrez votre relecture (bouton « Reprendre ma relecture », à la fin du livre), tant qu’aucun exemplaire n’est commandé.</p>'); }
+    const cad = !!(validation && validation.cadeau && !admin);   // 01/01/2027 : livre reçu en cadeau, déjà relu et imprimé : on le lit, on ne le valide pas
+    if (verrou() && !ferme) { notes.insertAdjacentHTML('afterbegin', cad ? '<p class="rl-ferme">Un nom ou une date vous semble faux ? Écrivez à <a href="mailto:archiviste@vosracines.fr">archiviste@vosracines.fr</a>, nous corrigerons la version en ligne.</p>' : '<p class="rl-ferme">Vous avez validé ce livre. Vos commentaires restent visibles ci-dessous ; pour en ajouter, rouvrez votre relecture (bouton « Reprendre ma relecture », à la fin du livre), tant qu’aucun exemplaire n’est commandé.</p>'); }
     if (!verrou() && ferme) ferme.remove();
     const geste = tactile() ? 'touchez' : 'cliquez sur', Geste = geste[0].toUpperCase() + geste.slice(1);
     let haut = '', bas = '', consigne = `${Geste} un texte pour le corriger, ou laissez un commentaire.`;
@@ -939,7 +940,11 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
           <button class="btn btn-1 rl-fin-bt" data-fini-pj>J’ai fini ma relecture</button>`;
       } else if (finiPJ === null) bas = `<h2>Fin du premier jet</h2><p>Premier jet ${esc(L.version || '')} : le client dit ici quand il a fini sa relecture (bouton « J’ai fini ma relecture »).</p>`;
     } else if (etape === 'bat' && validation !== undefined) {
-      if (validation) {
+      if (cad) {
+        consigne = 'Bonne lecture !';
+        haut = pdf ? `<button class="btn btn-1" data-pdf><span><span class="rl-long">Télécharger le </span>PDF</span></button>` : '';
+        bas = pdf ? `<h2>Votre livre</h2><p>Il reste ici, et vous pouvez aussi le garder chez vous.</p><button class="btn btn-1 rl-fin-bt" data-pdf>Télécharger le livre (PDF)</button>` : '';
+      } else if (validation) {
         consigne = admin ? 'Livre validé par le client.' : 'Livre validé : il n’est plus modifiable.' + (C && C.dispo ? ' Vos choix (titre, couverture) restent ouverts.' : '');
         haut = `<button type="button" class="rl-pastille valide" data-vers-fin title="Voir le détail, à la fin du livre">Validé<span class="rl-long"> le ${esc(jourFr(validation.quand))}</span></button>${pdf ? `<button class="btn btn-1" data-pdf><span><span class="rl-long">Télécharger le </span>PDF</span></button>` : ''}`;
         bas = `<h2>${admin && !lecteur ? 'Livre validé' : 'Votre livre est validé'}</h2><p><b>Livre validé</b> le ${esc(quandFr(validation.quand))}${admin || validation.par !== U.email ? ` par ${esc(validation.par)}` : ''}${admin && validation.version && validation.version !== L.version ? ` (sur la version ${esc(validation.version)}, différente de la version publiée)` : ''}. ${admin && !lecteur ? 'Le client peut télécharger le PDF.' : 'Le texte n’est plus modifiable.'}</p>
@@ -966,7 +971,7 @@ export function ouvrirRelecture(el, meta, S, U, opt = {}) {
     if (chg) haut = `<button type="button" class="rl-pastille rl-chg-bt${chgOn ? ' actif' : ''}" data-chg aria-pressed="${chgOn}" title="Montrer ce qui a changé${chg.de ? ` depuis la ${esc(chg.de)}` : ''}">Ce qui a changé<span class="rl-long">${chg.de ? ` depuis la ${esc(chg.de)}` : ''}</span></button>` + haut;
     zone.innerHTML = haut; zone.querySelectorAll('[data-chg]').forEach(b => b.onclick = basculerChg); finEl.innerHTML = bas ? `<div class="rl-fin-int${validation || finiPJ ? ' valide' : ''}">${bas}</div>` : ''; finEl.hidden = !bas;
     el.querySelector('.rl-aide-t').textContent = consigne;
-    modeEl.innerHTML = `<div class="rl-mode-int"><button type="button" class="rl-mode-x" data-fermer aria-label="Fermer le mode d’emploi">×</button>
+    modeEl.innerHTML = cad ? `<div class="rl-mode-int"><button type="button" class="rl-mode-x" data-fermer aria-label="Fermer le mode d’emploi">×</button><p>Feuilletez votre livre à votre rythme. Le bouton « Télécharger le PDF » vous permet de le garder sur votre appareil.</p></div>` : `<div class="rl-mode-int"><button type="button" class="rl-mode-x" data-fermer aria-label="Fermer le mode d’emploi">×</button>
       <p><b>${etape === 'bat' ? 'Bon à tirer.' : etape === 'premier_jet' ? 'Premier jet.' : 'Votre livre.'}</b> ${etape === 'bat' ? 'C’est la dernière relecture : signalez ce qu’il faut encore changer, nous le corrigeons. Prenez le temps de tout relire, et validez seulement quand tout vous convient ; le PDF vous est alors remis.' : etape === 'premier_jet' ? 'Découvrez-le au calme, en prenant votre temps. Vos commentaires nous servent à préparer le bon à tirer : la version que vous relirez, que vous pourrez encore faire corriger, puis valider.' : 'Feuilletez-le et dites-nous ce que vous en pensez.'}</p>
       <ul><li><b>Corriger un texte :</b> ${tactile() ? 'touchez' : 'cliquez sur'} la ligne, puis « Modifier ce texte ». Un champ s’ouvre à sa place : écrivez, puis Entrée. La ligne corrigée reste surlignée et votre correction apparaît dans les commentaires.</li>
       <li><b>Le titre et le mot d’ouverture</b> se modifient dans la page, avec le petit crayon « Modifier » posé à côté.</li>
