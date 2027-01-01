@@ -363,6 +363,8 @@ function ecranInscription(erreur = '', v = {}) {
       </fieldset>
       <div id="dest" ${v.pourqui === 'offrir' ? '' : 'hidden'}><label class="etiq" for="dest_prenom">Son prénom</label>
         <input id="dest_prenom" type="text" maxlength="40" value="${esc(v.dest_prenom || '')}"></div>
+      <label class="etiq" for="connu">Comment nous avez-vous connus ? <span class="petit">(facultatif)</span></label>
+      <input id="connu" type="text" maxlength="120" value="${esc(v.connu || '')}">
       <p class="msg-erreur" id="err" role="alert">${esc(erreur)}</p>
       <button class="btn btn-1" type="submit">Commencer</button>
     </form>
@@ -370,13 +372,13 @@ function ecranInscription(erreur = '', v = {}) {
     <div class="pied-porte">Déjà client ? <a href="./">Entrer dans mon espace</a></div>
   </div></main>`;
   const f = $app.querySelector('form'), val = () => ({prenom: f.querySelector('#prenom').value.trim(), email: f.querySelector('#email').value.trim().toLowerCase(),
-    pourqui: (f.querySelector('input[name=pourqui]:checked') || {}).value || 'moi', dest_prenom: f.querySelector('#dest_prenom').value.trim()});
+    pourqui: (f.querySelector('input[name=pourqui]:checked') || {}).value || 'moi', dest_prenom: f.querySelector('#dest_prenom').value.trim(), connu: f.querySelector('#connu').value.trim()});
   f.querySelectorAll('input[name=pourqui]').forEach(r => r.onchange = () => { $app.querySelector('#dest').hidden = val().pourqui !== 'offrir'; });
   f.addEventListener('submit', async e => {
     e.preventDefault(); const x = val();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x.email) || /[^\x21-\x7e]/.test(x.email)) return ecranInscription('Cette adresse e-mail ne semble pas complète (sans accent ni espace, avec un @ et un point).', x);
     f.querySelector('button').disabled = true;
-    try { await S.inscrire(x.email, {prenom: x.prenom.slice(0, 60), pourqui: x.pourqui, dest_prenom: x.pourqui === 'offrir' ? x.dest_prenom.slice(0, 40) : ''}); }
+    try { await S.inscrire(x.email, {prenom: x.prenom.slice(0, 60), pourqui: x.pourqui, dest_prenom: x.pourqui === 'offrir' ? x.dest_prenom.slice(0, 40) : '', connu: x.connu.slice(0, 120)}); }
     catch (err) { console.warn(err); return ecranInscription('L’inscription n’a pas pu partir. Réessayez dans un instant, ou écrivez-nous.', x); }
     ecrire('vr-email', x.email); ecranEnvoye(x.email, true);
   });
