@@ -179,7 +179,17 @@ export function creerArbre(racineEl, data, opt = {}) {
       const total = ks.length * (w + GAP) - GAP, foc = positions[focus];
       ks.forEach((k2, i) => desc.push({id: k2, x: foc.cx - total / 2 + i * (w + GAP), y: foc.y + h + GAP_GEN + 18}));
     }
-    return {noeuds, liens, plusBtns, desc, w, h};
+    // 01/01/2027 (Louise ne voyait pas son frère ni sa sœur) : au point de départ, ses frères et sœurs se posent à côté
+    // de lui, tour à tour à droite et à gauche ; les vivants dont seul le prénom est connu (cache) restent sur la fiche
+    const frat = [];
+    if (focus === ego && parents[ego] && positions[ego]) {
+      const e = positions[ego];
+      [...new Set(parents[ego].enfants || [])].filter(k => k !== ego && P[k] && !P[k].cache).forEach((k2, i) => {
+        const cran = (Math.floor(i / 2) + 1) * (i % 2 ? -1 : 1);
+        frat.push({id: k2, x: e.x + cran * (w + GAP), y: e.y});
+      });
+    }
+    return {noeuds, liens, plusBtns, desc, frat, w, h};
   }
 
   function carteHTML(id, x, y, extra = '', geo = {}, cleCarte = id) {
@@ -212,6 +222,10 @@ export function creerArbre(racineEl, data, opt = {}) {
       if (ps.length === 2) html += `<span class="anneau" data-lien="${esc(n.id)}" title="Touchez pour savoir pourquoi ce lien" style="left:${(ps[0].cx + ps[1].cx) / 2}px;top:${mid}px">∞${m && m.d ? ' ' + esc(an(m)) : ''}</span>`;
     }
     for (const n of L.plusBtns) { const k = Math.min(PLUS, hauteur(n.id)) || 1; html += `<button class="plus" data-plus="${esc(n.id)}" style="left:${n.cx - 75}px;top:${n.y - 52}px">+ ${k} génération${k > 1 ? 's' : ''}</button>`; }
+    for (const d of L.frat) {
+      html += carteHTML(d.id, d.x, d.y, 'desc', {g: 0}, cle(d.id)); const e = positions[ego], l2 = lienDe(P[d.id]), mid = e.y - GAP_GEN / 2;
+      paths += `<path d="M${d.x + w / 2} ${d.y} V${mid} H${e.cx}" stroke="var(--line-strong)" stroke-width="${l2.w}" ${l2.d ? `stroke-dasharray="${l2.d}"` : ''} fill="none"/>`;
+    }
     if (L.desc.length) {
       const foc = positions[focus];
       html += `<span class="titre-enfants" style="left:${foc.cx}px;top:${foc.y + h + 20}px">${L.desc.length === 1 ? 'Parmi ses enfants' : 'Ses enfants'}</span>`;
