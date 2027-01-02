@@ -1018,16 +1018,52 @@ const ONGLETS = [['accueil', 'Accueil'], ['clients', 'Clients'], ['archiviste', 
 const rail = c => `<nav class="rail" aria-label="Administration">${ONGLETS.map(([k, l]) => `<button data-t="${k}"${k === c ? ' aria-current="true"' : ''}>${l}</button>`).join('')}</nav>`;
 // 29/11/2026 : onglet « Chantiers » : la file tenue sur HQ (projets/vosracines/tickets), une seule lecture ; une demande d'une ligne
 // part dans chantiers_demandes, HQ en fait un ticket (rangé ensuite par Cowork).
-async function pageChantiers() {
+// 02/01/2027 (Laurent : « mets des boutons sur l'interface admin pour que je puisse répondre, avec un moyen de répondre en texte libre ») :
+// un ticket qui porte « question » s'affiche ici et à l'accueil ; la réponse repart par chantiers_demandes (« [0026] texte »).
+const repondues = () => { try { return JSON.parse(localStorage.getItem('vr-repondues') || '[]'); } catch (e) { return []; } };
+const questionsDe = C => C ? ['pour-laurent', 'attente', 'a-faire', 'bloque', 'en-cours'].flatMap(k => C[k] || []).filter(t => t.question && !repondues().includes(t.id + t.cree)) : [];
+function blocQuestions(L) {
+  if (!L.length) return '';
+  return `<section class="qs"><h2 class="sv-h2">Questions pour toi <span class="petit" id="qs-n">${L.length}</span></h2>${L.map(t => `<article class="qs-c" data-q="${esc(t.id)}" data-cle="${esc(t.id + t.cree)}">
+    <h3>${esc(t.titre)}</h3><p>${esc(t.question)}</p>${/^https:\/\//.test(t.lien || '') ? `<p><a href="${esc(t.lien)}" target="_blank" rel="noopener noreferrer">${esc(t.lien_texte || 'Ouvrir')}</a></p>` : ''}
+    <div class="qs-b">${String(t.choix || '').split('|').map(c => c.trim()).filter(Boolean).map(c => `<button class="btn" data-rep="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+    <form class="qs-f"><textarea rows="2" maxlength="4000" aria-label="Réponse libre" placeholder="Ou réponds avec tes mots"></textarea><button class="btn btn-1" type="submit">Envoyer</button></form></article>`).join('')}</section>`;
+}
+function brancherQuestions() {
+  $app.querySelectorAll('.qs-c').forEach(a => {
+    const envoyer = async t => { if (!t) return; const id = a.dataset.q, tout = a.querySelectorAll('button,textarea'); tout.forEach(x => x.disabled = true);
+      try { const m = []; for (let i = 0; i < t.length; i += 480) m.push(t.slice(i, i + 480)); let k = 0; for (const x of m) { await S.demanderChantier(`[${id}${k++ ? '+' : ''}] ${x}`); }
+        ecrire('vr-repondues', JSON.stringify([...repondues(), a.dataset.cle].slice(-80))); a.innerHTML = `<p class="qs-ok">✓ Bien reçu : « ${esc(t.length > 120 ? t.slice(0, 120) + '…' : t)} »</p>`;
+        const n = $app.querySelector('#qs-n'); if (n) n.textContent = $app.querySelectorAll('.qs-f').length || ''; }
+      catch (e) { console.error(e); tout.forEach(x => x.disabled = false); a.querySelector('.qs-f').insertAdjacentHTML('afterend', '<p class="qs-ko">Pas enregistré, réessaie dans un instant.</p>'); } };
+    a.querySelectorAll('[data-rep]').forEach(b => b.onclick = () => envoyer(b.dataset.rep));
+    a.querySelector('form').onsubmit = ev => { ev.preventDefault(); envoyer(a.querySelector('textarea').value.trim()); };
+  });
+}
+// 02/01/2027 (Laurent : « j'ai l'impression que l'interface admin ne se met pas à jour automatiquement ») : la page ouverte se relit toutes
+// les deux minutes et au retour sur l'appli, sauf si une réponse est en cours d'écriture ; la position dans la page est gardée.
+const relire = {t: 0, page: null};
+function autoRelire(page) {
+  relire.page = page; relire.t = Date.now(); if (relire.pose) return; relire.pose = true;
+  const essai = mini => { if (document.hidden || !relire.page || !$app.querySelector('.accueil-admin,.chantiers') || Date.now() - relire.t < mini) return;
+    if ([...$app.querySelectorAll('textarea,input')].some(x => x === document.activeElement || (x.type !== 'radio' && x.value))) return;
+    const y = scrollY; relire.t = Date.now(); Promise.resolve(relire.page(true)).then(() => scrollTo(0, y)).catch(() => {}); };
+  setInterval(() => essai(115000), 20000); document.addEventListener('visibilitychange', () => essai(15000)); addEventListener('focus', () => essai(15000));
+}
+async function pageChantiers(muet) {
+  autoRelire(pageChantiers);
   document.title = 'Chantiers · Vos Racines';
-  const SECTIONS = [['en-cours', 'En cours'], ['pour-laurent', 'Pour toi (une décision)'], ['a-faire', 'À faire, dans l’ordre'], ['attente', 'En attente d’une réponse'], ['bloque', 'Bloqué'], ['fait', 'Fait récemment']];
-  const QUI = {hq: 'HQ', cowork: 'Cowork', laurent: 'Toi'};
-  let C = null; try { C = await S.chantiers(); } catch (e) { console.warn(e); }
+  const SECTIONS = [['en-cours', 'En cours'], ['a-faire', 'À faire, dans l’ordre'], ['attente', 'En attente d’une réponse'], ['bloque', 'Bloqué'], ['fait', 'Fait récemment']];
+  const QUI = {hq: 'HQ', cowork: 'Claude', laurent: 'Toi', archives: 'Archives'};
+  let C = null; try { C = await S.chantiers(); } catch (e) { console.warn(e); if (muet === true) return; }
+  const Q = questionsDe(C), lim = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
+  if (C) { for (const k of Object.keys(C)) if (Array.isArray(C[k])) C[k] = C[k].filter(t => !Q.includes(t) && !(k === 'fait' && String(t.fini || t.cree || '').slice(0, 10) < lim)); }
   const ligne = (t, sec) => `<li class="ch-t"><div class="ch-l1"><span class="ch-id">${esc(t.id || '')}</span><b>${esc(t.titre || '')}</b><span class="ch-qui">${esc(QUI[t.qui] || t.qui || '')}</span></div>
     ${t.demande ? `<div class="ch-dem">${esc(t.demande)}</div>` : ''}<div class="ch-meta">${esc([sec === 'en-cours' && t.debut ? 'depuis ' + t.debut : '', sec === 'fait' && t.fini ? 'fini ' + t.fini : '', t.tentatives && t.tentatives !== '0' ? t.tentatives + ' tentative(s)' : '', 'créé ' + (t.cree || '')].filter(Boolean).join(' · '))}</div></li>`;
   $app.innerHTML = barre() + `<main class="page large"><div class="admin">
     ${rail('chantiers')}
     <section class="chantiers"><h1>Chantiers</h1>
+      ${blocQuestions(Q)}
       <form class="ch-ajout" id="ch-form"><label class="etiq" for="ch-txt">Une demande, une idée, un défaut : une ligne suffit</label>
         <div class="rangee"><input id="ch-txt" type="text" required maxlength="500" placeholder="Ex. : sur la carte, afficher le nom des communes au survol"><button class="btn btn-1" type="submit">Ajouter</button></div>
         <p class="note-ok" id="ch-ok" role="status"></p></form>
@@ -1035,6 +1071,7 @@ async function pageChantiers() {
     </section></div></main>`;
   brancherBarre();
   $app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => pageAdmin(b.dataset.t));
+  brancherQuestions();
   const f = $app.querySelector('#ch-form');
   f.onsubmit = async ev => { ev.preventDefault(); const i = f.querySelector('#ch-txt'), t = i.value.trim(); if (!t) return;
     try { await S.demanderChantier(t); i.value = ''; f.querySelector('#ch-ok').textContent = 'Merci, c’est noté : HQ en fait un ticket dans les cinq minutes.'; }
@@ -1075,11 +1112,13 @@ async function pageImpressions() {
 // 18/12/2026 (Laurent : « mon interface admin n'est pas très actionnable ») : accueil de l'administration (afaire.py sur HQ, suivi/_afaire).
 // 22/12/2026 (Laurent, deuxième version) : d'abord les chiffres sur la période choisie, puis les derniers paiements, les dernières
 // inscriptions, où en est chaque client, et enfin les sujets à traiter. Chaque information n'est qu'à un seul endroit.
-async function pageAccueil() {
-  activerNotifications(null, true);
+async function pageAccueil(muet) {
+  if (muet !== true) activerNotifications(null, true);
+  autoRelire(pageAccueil);
   marquer({p: 'admin', o: 'accueil'});
   document.title = 'Accueil · Administration · Vos Racines';
-  $app.innerHTML = barre() + '<main class="page large"><div class="chargement">Chargement…</div></main>';
+  if (muet !== true) $app.innerHTML = barre() + '<main class="page large"><div class="chargement">Chargement…</div></main>';
+  const Cq = S.chantiers ? await S.chantiers().catch(() => null) : null;
   const [A, suivis, arbres, comptes, P, visites] = await Promise.all([S.afaire ? S.afaire().catch(() => null) : null, S.suivis ? S.suivis().catch(() => []) : [], S.tousArbres().catch(() => []), S.comptes().catch(() => []),
     S.paiements ? S.paiements().catch(e => { console.warn(e); return null; }) : null, S.visites ? S.visites(new Date(DEBUT_MESURE + 'T00:00:00+01:00')).catch(e => { console.warn(e); return []; }) : []]);
   await Promise.all(arbres.filter(a => a.livre && a.livre.etape === 'bat').map(async a => { a.validation = await S.validation(a.id).catch(() => null); }));
@@ -1091,7 +1130,7 @@ async function pageAccueil() {
   const ICONE = {message: '✉', bloque: '⛔', courrier: '📮', livre: '📕', bat: '📗', avis: '★', mairie: '🏛', collecte: '…', filtre: '🔒'};
   const debloques = (() => { try { return JSON.parse(localStorage.getItem('vr-debloques') || '[]'); } catch (e) { return []; } })();   // 02/01/2027 : filtres anti-spam déjà ouverts depuis cet appareil
   const items = ((A && A.afaire) || []).filter(x => !(x.lien && debloques.includes(x.lien)));
-  const boutons = x => [/^https:\/\/app\./.test(x.lien || '') ? `<a class="btn" data-debloque href="${esc(x.lien)}" target="_blank" rel="noopener noreferrer">Débloquer</a>` : '',
+  const boutons = x => [/^https:\/\/app\./.test(x.lien || '') ? `<a class="btn" data-debloque href="${esc(x.lien)}" target="_blank" rel="noopener noreferrer">Débloquer</a><button class="btn" data-debloque-ok="${esc(x.lien)}">C’est déjà fait</button>` : '',
     x.ref && cleDe(x.ref) ? `<button class="btn" data-suivi="${esc(cleDe(x.ref))}">Échanges</button>` : '',
     x.arbre && arbre(x.arbre) && arbre(x.arbre).livre ? `<button class="btn" data-rl="${esc(x.arbre)}">Livre</button>` : '',
     x.arbre && arbre(x.arbre) ? `<button class="btn" data-o="${esc(x.arbre)}" data-v="admin">Arbre</button>` : ''].join('');
@@ -1100,7 +1139,7 @@ async function pageAccueil() {
     const types = [...new Set(L.map(x => x.type))];   // les points du même type se replient au-delà de cinq
     return `<section class="af-groupe af-p${p}"><h3 class="sv-h2">${PRIO[p]} <span class="petit">${L.length}</span></h3>${types.map(t => {
       const T = L.filter(x => x.type === t), vis = T.slice(0, 5), reste = T.slice(5);
-      const li = x => `<li class="af-item"><span class="af-ic" aria-hidden="true">${ICONE[x.type] || '•'}</span><div class="af-txt"><b>${esc(x.titre)}</b>${x.detail || x.client ? `<span class="petit">${x.client ? esc(x.client) + (x.detail ? ' · ' : '') : ''}${esc(x.detail || '')}</span>` : ''}</div><span class="af-age petit">${esc(age(x.age_h))}</span><span class="af-bt">${boutons(x)}</span></li>`;
+      const li = x => `<li class="af-item"${x.de ? ` data-de="${esc(x.de)}"` : ''}><span class="af-ic" aria-hidden="true">${ICONE[x.type] || '•'}</span><div class="af-txt"><b>${esc(x.titre)}</b>${x.detail || x.client ? `<span class="petit">${x.client ? esc(x.client) + (x.detail ? ' · ' : '') : ''}${esc(x.detail || '')}</span>` : ''}</div><span class="af-age petit">${esc(age(x.age_h))}</span><span class="af-bt">${boutons(x)}</span></li>`;
       return `<ul class="af-liste">${vis.map(li).join('')}</ul>${reste.length ? `<details class="af-plus"><summary>${reste.length} de plus</summary><ul class="af-liste">${reste.map(li).join('')}</ul></details>` : ''}`;
     }).join('')}</section>`;
   }).join('');
@@ -1110,6 +1149,7 @@ async function pageAccueil() {
   $app.innerHTML = barre() + `<main class="page large"><div class="admin">
     ${rail('accueil')}
     <section class="accueil-admin">
+      ${blocQuestions(questionsDe(Cq))}
       <div class="ac-tete"><h1>Les chiffres</h1><div class="choix-periode" role="group" aria-label="Période des chiffres">${PERIODES.map(([k, l]) => `<button data-per="${k}" aria-pressed="${k === periode}">${l}</button>`).join('')}</div></div>
       <div class="kpis" id="kpis"></div>
       <div class="visites" id="visites"></div>
@@ -1119,7 +1159,7 @@ async function pageAccueil() {
       <h2 class="sv-h2">Sujets à traiter${items.length ? ` <span class="petit">${items.length}</span>` : ''}</h2>
       ${A ? (items.length ? groupes : '<p>Rien en attente.</p>') + `<p class="petit">Calculé sur HQ le ${esc(dateFr(A.maj || ''))}${A.maj ? ' à ' + esc(String(A.maj).slice(11, 16)) : ''} (toutes les dix minutes).</p>` : '<p>La liste n’est pas encore publiée par HQ.</p>'}
     </section></div></main>`;
-  brancherBarre();
+  brancherBarre(); brancherQuestions();
   const versEchanges = racine => racine.querySelectorAll('[data-suivi]').forEach(b => b.onclick = () => { pageAdmin.client = b.dataset.suivi; pageAdmin('archiviste'); });
   const dessiner = () => {
     try { dessinerKpis($app.querySelector('#kpis'), suivis, arbres); } catch (e) { console.warn(e); }
@@ -1131,7 +1171,10 @@ async function pageAccueil() {
   $app.querySelectorAll('[data-per]').forEach(b => b.onclick = () => { periode = b.dataset.per; ecrire('vr-periode', periode);
     $app.querySelectorAll('[data-per]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); dessiner(); });
   $app.querySelectorAll('[data-insc]').forEach(b => b.onclick = () => { pageAdmin.filtre = b.dataset.insc; pageAdmin('clients'); });
-  $app.querySelectorAll('[data-debloque]').forEach(b => b.onclick = () => { debloques.push(b.getAttribute('href')); ecrire('vr-debloques', JSON.stringify(debloques.slice(-60))); b.closest('.af-item').style.opacity = '.4'; });
+  $app.querySelectorAll('[data-debloque],[data-debloque-ok]').forEach(b => b.onclick = () => {   // retiré tout de suite, et HQ le sait
+    const li = b.closest('.af-item'); debloques.push(b.dataset.debloqueOk || b.getAttribute('href')); ecrire('vr-debloques', JSON.stringify(debloques.slice(-60)));
+    if (li.dataset.de && S.demanderChantier) S.demanderChantier('[filtre] ' + li.dataset.de).catch(e => console.warn(e));
+    setTimeout(() => li.remove(), b.dataset.debloqueOk ? 0 : 400); });
   $app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => pageAdmin(b.dataset.t));
   versEchanges($app);
   $app.querySelectorAll('[data-o]').forEach(b => b.onclick = () => ouvrirArbre(b.dataset.o, b.dataset.v));

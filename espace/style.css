@@ -1377,3 +1377,11 @@ body.feuil-ouvert{overflow:hidden}
   .grande-police .admin .rail{grid-template-columns:repeat(2,minmax(0,1fr))}
   .grande-police .or-reco{font-size:12px;padding:2px 6px}
 }
+
+/* 02/01/2027 : questions pour Laurent (accueil et chantiers de l'administration) */
+.qs{margin:0 0 34px}.qs-c{background:var(--paper);border:1.5px solid var(--accent-2);border-radius:14px;padding:16px 18px;margin:0 0 14px}
+.qs-c h3{font:600 19px/1.35 var(--f-ui);margin:0 0 6px;color:var(--ink)}.qs-c p{margin:0 0 10px;max-width:760px}
+.qs-b{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 12px}.qs-f{display:flex;gap:10px;align-items:flex-end}
+.qs-f textarea{flex:1;min-width:0;font:17px/1.45 var(--f-ui);border:1.5px solid var(--line-strong);border-radius:8px;padding:10px;background:#fff;resize:vertical;color:var(--ink)}
+.qs-c .qs-ok{margin:0;color:var(--proof-1);font-weight:600}.qs-ko{color:var(--accent)}
+@media (max-width:560px){.qs-f{flex-direction:column;align-items:stretch}}
