@@ -1080,9 +1080,11 @@ async function pageAccueil() {
   const arbre = id => arbres.find(a => a.id === id);
   const age = h => h == null ? '' : h < 1 ? 'à l’instant' : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} j`;
   const PRIO = {1: 'Urgent', 2: 'À traiter', 3: 'À suivre', 4: 'Pour info'};
-  const ICONE = {message: '✉', bloque: '⛔', courrier: '📮', livre: '📕', bat: '📗', avis: '★', mairie: '🏛', collecte: '…'};
-  const items = (A && A.afaire) || [];
-  const boutons = x => [x.ref && cleDe(x.ref) ? `<button class="btn" data-suivi="${esc(cleDe(x.ref))}">Échanges</button>` : '',
+  const ICONE = {message: '✉', bloque: '⛔', courrier: '📮', livre: '📕', bat: '📗', avis: '★', mairie: '🏛', collecte: '…', filtre: '🔒'};
+  const debloques = (() => { try { return JSON.parse(localStorage.getItem('vr-debloques') || '[]'); } catch (e) { return []; } })();   // 02/01/2027 : filtres anti-spam déjà ouverts depuis cet appareil
+  const items = ((A && A.afaire) || []).filter(x => !(x.lien && debloques.includes(x.lien)));
+  const boutons = x => [/^https:\/\/app\./.test(x.lien || '') ? `<a class="btn" data-debloque href="${esc(x.lien)}" target="_blank" rel="noopener noreferrer">Débloquer</a>` : '',
+    x.ref && cleDe(x.ref) ? `<button class="btn" data-suivi="${esc(cleDe(x.ref))}">Échanges</button>` : '',
     x.arbre && arbre(x.arbre) && arbre(x.arbre).livre ? `<button class="btn" data-rl="${esc(x.arbre)}">Livre</button>` : '',
     x.arbre && arbre(x.arbre) ? `<button class="btn" data-o="${esc(x.arbre)}" data-v="admin">Arbre</button>` : ''].join('');
   const groupes = [1, 2, 3, 4].map(p => {
@@ -1121,6 +1123,7 @@ async function pageAccueil() {
   $app.querySelectorAll('[data-per]').forEach(b => b.onclick = () => { periode = b.dataset.per; ecrire('vr-periode', periode);
     $app.querySelectorAll('[data-per]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); dessiner(); });
   $app.querySelectorAll('[data-insc]').forEach(b => b.onclick = () => { pageAdmin.filtre = b.dataset.insc; pageAdmin('clients'); });
+  $app.querySelectorAll('[data-debloque]').forEach(b => b.onclick = () => { debloques.push(b.getAttribute('href')); ecrire('vr-debloques', JSON.stringify(debloques.slice(-60))); b.closest('.af-item').style.opacity = '.4'; });
   $app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => pageAdmin(b.dataset.t));
   versEchanges($app);
   $app.querySelectorAll('[data-o]').forEach(b => b.onclick = () => ouvrirArbre(b.dataset.o, b.dataset.v));
