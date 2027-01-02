@@ -123,6 +123,7 @@ async function sourceFirebase() {
     ouvrirRelecture: (id, oui) => fb.updateDoc(fb.doc(db, 'arbres', id), {relecture: !!oui}),
     // 02/11/2026 (D1) : validation du bon à tirer par le client, puis PDF téléchargeable (morceaux base64 publiés depuis HQ)
     validation: async id => { const d = await fb.getDoc(fb.doc(db, 'arbres', id, 'validation', 'bat')); if (!d.exists()) return null; const x = d.data(); return {...x, quand: x.quand && x.quand.toDate ? x.quand.toDate().toISOString() : x.quand}; },
+    pushConnu: async id => (await fb.getDoc(fb.doc(db, 'push', id))).exists(),
     abonnerPush: (id, sub) => fb.setDoc(fb.doc(db, 'push', id), {sub: JSON.stringify(sub), par: U.email, ua: navigator.userAgent.slice(0, 160), cree: fb.serverTimestamp()}),   // 18/11/2026
     valider: (id, version) => fb.setDoc(fb.doc(db, 'arbres', id, 'validation', 'bat'), {par: U.email, quand: fb.serverTimestamp(), version}),
     // 28/11/2026 (Lucile : pas de bouton pour dire qu'elle a fini de relire le premier jet) : « J'ai fini ma relecture » au premier jet,
@@ -991,16 +992,22 @@ function blocTravail(t) {
 }
 // 18/11/2026 (Laurent : notifications dans l'appli Vos Racines) : abonnement Web Push de cet appareil, gardé dans Firestore
 // (collection « push », administrateur seul) ; HQ envoie avec notifier.py. Sur iPhone, l'application doit être installée.
-async function activerNotifications(b) {
-  const dire = t => { b.textContent = t; };
+async function activerNotifications(b, muet = false) {
+  const dire = t => { if (b) b.textContent = t; };
   try {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) return dire('Notifications impossibles ici (sur iPhone : installer l’application d’abord)');
+    if (muet && Notification.permission !== 'granted') return;
     if (await Notification.requestPermission() !== 'granted') return dire('Notifications refusées dans le navigateur');
     const reg = await navigator.serviceWorker.ready;
     const cle = Uint8Array.from(atob(VAPID.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
-    const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: cle});
-    const j = sub.toJSON(), h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(j.endpoint));
-    await S.abonnerPush([...new Uint8Array(h)].slice(0, 12).map(x => x.toString(16).padStart(2, '0')).join(''), j);
+    const idDe = async j => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(j.endpoint)))].slice(0, 12).map(x => x.toString(16).padStart(2, '0')).join('');
+    let sub = await reg.pushManager.getSubscription();
+    // 02/01/2027 : abonnement expiré le 30/12 sans que rien ne le dise. HQ efface un abonnement mort : si celui de l'appareil n'est plus
+    // chez nous, on en prend un neuf. Appelé en silence à l'ouverture de l'accueil de l'administration.
+    if (sub && S.pushConnu) { if (await S.pushConnu(await idDe(sub.toJSON()))) { if (muet) return; } else { await sub.unsubscribe(); sub = null; } }
+    sub = sub || await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: cle});
+    const j = sub.toJSON();
+    await S.abonnerPush(await idDe(j), j);
     dire('Notifications : actives sur cet appareil');
   } catch (e) { console.warn(e); dire('Échec : ' + (e.message || e)); }
 }
@@ -1069,6 +1076,7 @@ async function pageImpressions() {
 // 22/12/2026 (Laurent, deuxième version) : d'abord les chiffres sur la période choisie, puis les derniers paiements, les dernières
 // inscriptions, où en est chaque client, et enfin les sujets à traiter. Chaque information n'est qu'à un seul endroit.
 async function pageAccueil() {
+  activerNotifications(null, true);
   marquer({p: 'admin', o: 'accueil'});
   document.title = 'Accueil · Administration · Vos Racines';
   $app.innerHTML = barre() + '<main class="page large"><div class="chargement">Chargement…</div></main>';
